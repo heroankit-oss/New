@@ -1,6 +1,6 @@
 [
     {
-        "url": "https://heroankit-oss.github.io/New/netmirror-personal.cs3",
+        "url": "https://raw.githubusercontent.com/heroankit-oss/New/builds/netmirror-personal.cs3",
         "status": 1,
         "version": 12,
         "name": "NetMirror Personal",
@@ -16,7 +16,7 @@
             "Movie",
             "TvSeries"
         ],
-        "iconUrl": "https://heroankit-oss.github.io/New/icons/soryn.png",
+        "iconUrl": "https://raw.githubusercontent.com/heroankit-oss/New/builds/icons/soryn.png",
         "apiVersion": 1,
         "fileHash": "sha256-c45d459a2849beab50d9e7e054854c4e118528c9ea342c23111b4e058d168d75"
     }

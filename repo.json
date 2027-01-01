@@ -1,9 +1,9 @@
 {
     "name": "NetMirror Personal",
-    "iconUrl": "https://heroankit-oss.github.io/New/icons/soryn.png",
+    "iconUrl": "https://raw.githubusercontent.com/heroankit-oss/New/builds/icons/soryn.png",
     "description": "Personal NetMirror build - Netflix, Prime Video, Disney+ Hotstar",
     "manifestVersion": 1,
     "pluginLists": [
-        "https://heroankit-oss.github.io/New/plugins.json"
+        "https://raw.githubusercontent.com/heroankit-oss/New/builds/plugins.json"
     ]
 }
