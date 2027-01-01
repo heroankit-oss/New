@@ -153,7 +153,7 @@ jobs:
           cd "$GITHUB_WORKSPACE/src"
           chmod +x gradlew
           ./gradlew make makePluginsJson
-          python3 tools/check_cs3.py $(find . -name "*.cs3")
+          find . -name "*.cs3" -print0 | xargs -0 python3 tools/check_cs3.py
           mkdir -p "$GITHUB_WORKSPACE/out"
           find . -name "*.cs3" | while read -r f; do
             cp "$f" "$GITHUB_WORKSPACE/out/$(basename "$f" | tr '[:upper:]' '[:lower:]' | tr ' ' '-')"
