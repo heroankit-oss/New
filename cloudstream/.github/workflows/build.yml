@@ -154,7 +154,7 @@ jobs:
           pages_host = {"codeberg.org": "codeberg.page", "github.com": "github.io"}.get(host)
           base = (os.environ.get("BASE_OVERRIDE") or "").rstrip("/")
           if not base:
-              base = f"https://{owner.lower()}.{pages_host}/{name.lower()}" if pages_host else repo_url
+              base = f"https://{owner.lower()}.{pages_host}/{name}" if pages_host else repo_url
           out = os.path.join(os.environ["GITHUB_WORKSPACE"], "out")
           data = json.load(open(os.path.join(out, "plugins.json")))
           for p in data:
