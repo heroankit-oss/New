@@ -1,5 +1,7 @@
 # **NetMirror Personal** (CloudStream Extension)
 
+__Live repo URL (CloudStream me yehi add karo):__ `https://raw.githubusercontent.com/heroankit-oss/New/builds/repo.json`
+
 Ye ek **personal CloudStream extension** hai. Original Eclipsia collection me se sirf **NetMirror** rakha gaya hai — baaki sab extensions (Eclipsia, Eclipsia Anime, BDIX, Archive, Playz/LiveSports) delete kar diye gaye hain. Naam aur internal ID badal kar **`NetMirror Personal` / `netmirror_personal`** kiya gaya hai, taki ye public/mass NetMirror build se alag rahe aur dono ek hi app me saath install aur chal saken.
 
 ## Andar kya hai
