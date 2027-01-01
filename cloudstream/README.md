@@ -1,0 +1,67 @@
+# **NetMirror Personal** (CloudStream Extension)
+
+Ye ek **personal CloudStream extension** hai. Original Eclipsia collection me se sirf **NetMirror** rakha gaya hai — baaki sab extensions (Eclipsia, Eclipsia Anime, BDIX, Archive, Playz/LiveSports) delete kar diye gaye hain. Naam aur internal ID badal kar **`NetMirror Personal` / `netmirror_personal`** kiya gaya hai, taki ye public/mass NetMirror build se alag rahe aur dono ek hi app me saath install aur chal saken.
+
+## Andar kya hai
+
+Ek hi plugin, teen catalogs (NetMirror app ke teen sections):
+
+| Catalog | Kya deta hai |
+|---|---|
+| **Netflix** | Movies + series (Netflix section) |
+| **Prime Video** | Movies + series (Prime section) |
+| **Disney+ Hotstar** | Movies + series (Hotstar section) |
+
+- Streams HLS (m3u8) hain; koi WebView/Cloudflare code nahi hai.
+- Extension ki settings me: catalogs on/off, short names (`Netflix` / `Prime Video` / `Disney+ Hotstar`), home rows hide/reorder, poster labels.
+
+## Apni repo host karke install karo (recommended)
+
+> **Note:** Ye folder (`cloudstream/`) ke **andar ki saari files** — `settings.gradle.kts`, `soryn/`, `shared/`, `tools/`, workflows — aapke repo ke **root** par honi chahiye (CI paths root-relative hain). Sirf isi folder ko repo bana kar push kar do.
+
+1. Ye repo apne **GitHub** ya **Codeberg** account me push karo (`main` branch).
+2. Push karte hi CI khud build karega — plugin `.cs3`, `plugins.json`, `repo.json`, icons aur `versions.json` **`builds` branch** me publish ho jayenge.
+3. Pages enable karo:
+   - **Codeberg:** Settings → Pages → Branch: `builds`, folder: `/ (root)`.
+   - **GitHub:** Settings → Pages → Source: *Deploy from a branch* → Branch: `builds`, folder: `/ (root)`.
+4. Ab ye URL CloudStream me add karo (Settings → Extensions → Add repository):
+   - Codeberg: `https://<USERNAME>.codeberg.page/<REPO>/repo.json`
+   - GitHub: `https://<USERNAME>.github.io/<REPO>/repo.json`
+5. Custom domain/host ho to repo **vars** me `PLUGIN_BASE_URL` set kar do — CI wahi base `plugins.json` aur `repo.json` me likh dega.
+
+> CI workflows: `.forgejo/workflows/build.yml` (Codeberg/Forgejo) aur `.github/workflows/build.yml` (GitHub Actions) — dono same kaam karte hain.
+
+## Khud build karna (optional)
+
+- JDK 25 + Android SDK (`platforms;android-35`, `build-tools;35.0.0`) chahiye.
+- Build: `./gradlew make` → `soryn/build/NetMirror Personal.cs3`
+- Ye `.cs3` file CloudStream me manual install (file/URL se) kar sakte ho.
+
+## Checks (CI inhi par chalti hai)
+
+```sh
+python3 tools/validate_sources.py
+python3 tools/lock_sources.py --check   # assets badle to pehle: python3 tools/lock_sources.py
+bash tools/no_webview_guard.sh
+bash tools/hygiene_guard.sh
+node test/node/soryn/soryn_test.js
+```
+
+## Structure
+
+- `soryn/` — NetMirror plugin module (Kotlin + JS runtime; source id: `netmirror_personal`)
+- `shared/` — common core (JS engine, net, playback, UI) jo NetMirror use karta hai
+- `icons/soryn.png` — repo/plugin icon
+- `tools/` — validate / lock / bump / guard scripts
+- `test/node/soryn/` — JS shim conformance test
+
+## License
+
+Project ka code original license ke hisaab se hai — details `LICENSE` me.
+
+# **DMCA Notice**
+<p align="justify">We issue this notice to clarify that these extensions operate like standard web browsers by retrieving video files from the Internet and do not, by themselves, contravene the Digital Millennium Copyright Act (17 U.S.C. §§ 1201–1205, 17 U.S.C. § 512) or other applicable law. Any content accessed through the extensions is provided by third-party websites or file hosts and is not hosted, controlled, or maintained by this repository or the CloudStream application, and users are solely responsible for ensuring their use complies with applicable copyright, licensing, contract, and other laws. Pursuant to the DMCA, copyright owners seeking removal of infringing material should follow the notice-and-takedown procedures set forth in 17 U.S.C. §§ 1201–1205, 17 U.S.C. § 512. If you believe any content accessed via the extensions infringes intellectual property rights, please direct your complaints to the hosting websites or file hosts rather than to the repository maintainers or the CloudStream application developers.</p>
+
+# **Disclaimer**
+<p align="justify">
+This project is provided for educational and informational purposes only; users are solely responsible for ensuring their use complies with all applicable laws, regulations, and professional standards. The authors, contributors, and distributors make no warranties—express or implied—and disclaim liability for any direct, indirect, incidental, consequential, or other damages arising from use of the project. Before relying on the project for operational, legal, or commercial purposes, obtain independent professional advice and verify compliance with local requirements.</p>

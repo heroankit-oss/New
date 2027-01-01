@@ -1,0 +1,10 @@
+{
+  "files": {
+    "core/catalog.js": "778d80455d2bd2a724e1c1dcb1493558a31efe49af10720fb9eb0fa24a38bfde",
+    "core/source.json": "67101fd9d0e6b4a0f52137e71c8bb4b194ed8fcddd7cbd69c2da002587af047a",
+    "core/stream.js": "bb321d17addefe4fff786eaff41a3b8c7355e23410d17affc9fd0e3e136cfedd",
+    "shim/contract-soryn.js": "12b20a81ae1fe1ae9db013b7193523e60232b2f540b9c1ed5040788118445903",
+    "shim/shim-common.js": "895ddb9f807cac0a5a4f083c1d0efd023c6c94f2a7e5d44930b947e226052c52"
+  },
+  "version": 1
+}

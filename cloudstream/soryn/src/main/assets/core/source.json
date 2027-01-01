@@ -1,0 +1,15 @@
+{
+  "id": "netmirror_personal",
+  "name": "NetMirror Personal",
+  "version": 12,
+  "description": "NetMirror Personal catalog + HLS streams",
+  "lang": "en",
+  "types": ["movie", "series"],
+  "baseUrl": "https://tv.imgcdn.kim/newtv/",
+  "config": {},
+  "variants": [
+    { "id": "netflix", "name": "NetMirror Personal Netflix", "shortName": "Netflix", "config": { "providerId": "netflix" } },
+    { "id": "prime", "name": "NetMirror Personal Prime Video", "shortName": "Prime Video", "config": { "providerId": "prime" } },
+    { "id": "hotstar", "name": "NetMirror Personal Disney+ Hotstar", "shortName": "Disney+ Hotstar", "config": { "providerId": "hotstar" } }
+  ]
+}

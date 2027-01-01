@@ -1,0 +1,9 @@
+{
+    "name": "NetMirror Personal",
+    "iconUrl": "https://__PAGES_BASE__/icons/soryn.png",
+    "description": "Personal NetMirror build - Netflix, Prime Video, Disney+ Hotstar",
+    "manifestVersion": 1,
+    "pluginLists": [
+        "https://__PAGES_BASE__/plugins.json"
+    ]
+}

@@ -1,0 +1,154 @@
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const assert = require('assert');
+
+const root = path.resolve(__dirname, '..', '..', '..');
+const shimDir = path.join(root, 'shared/src/soryn/main/assets/shim');
+const assetDir = path.join(root, 'soryn/src/main/assets/core');
+const commonDir = path.join(root, 'shared/assets/shim');
+const SHIMS = [['shim-common.js', commonDir], ['contract-soryn.js', shimDir]].map(([f, d]) => [f, fs.readFileSync(path.join(d, f), 'utf8')]);
+const source = JSON.parse(fs.readFileSync(path.join(assetDir, 'source.json'), 'utf8'));
+
+const TPL = 'https://imgcdn.kim/poster/341/------------------.jpg';
+const HOME = { imgcdn_h: TPL, imgcdn_v: 'https://imgcdn.kim/poster/v/------------------.jpg', slider: [{ id: '900', img: 'https://imgcdn.kim/poster/h/900.jpg', namelogo: 'https://imgcdn.kim/logo/900.png', desc: 'Hero plot', ua: 'U/A 16+' }], post: [{ ids: '111,222', cate: 'Trending', row: 'h' }, { ids: '333', cate: 'Top 10', row: 'v' }] };
+const POST_MOVIE = { status: 'ok', type: 'm', main_id: '111', title: ' Movie X ', desc: 'plot', year: '2020', runtime: '1h 40m', ua: 'U/A 13+', main_poster: 'https://imgcdn.kim/poster/h/------------------.jpg', morelike_poster: TPL, ep_poster: '', moredetails: [{ k: 'Cast', v: 'A, B' }, { k: 'IMDb Rating', v: '7.5' }], suggest: [{ id: '333' }], episodes: [null] };
+const POST_SERIES = { status: 'ok', type: 't', main_id: '222', title: 'Show Y', desc: 'plot', year: '2021', main_poster: 'https://imgcdn.kim/poster/h/------------------.jpg', morelike_poster: TPL, ep_poster: 'https://imgcdn.kim/epimg/150/------------------.jpg', season: [{ s: 'Season 1 (3 EP)', id: '91' }, { s: 'Season 2 (1 EP)', id: '92', selected: true }], episodes: [{ id: '601', t: 'Opener', ep: '1', ep_desc: 'd', info: ['E1', 'S2', '45m'] }], nextPageShow: 1, nextPage: 2 };
+const SEASON_PAGES = {
+  '92:2': { episodes: [{ id: '602', t: 'Two', ep: '2', info: ['E2', 'S2', '44m'] }], nextPageShow: 0, nextPage: 0 },
+  '91:1': { episodes: [{ id: '501', t: 'Pilot', ep: '1', info: ['E1', 'S1', '45m'] }, { id: '502', t: 'Next', ep: '2', info: ['E2', 'S1', '40m'] }], nextPageShow: 0, nextPage: 0 }
+};
+const TOKEN = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa::bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb::1790701931::ni';
+
+function respond(url, headers, state) {
+  const q = (name) => { const m = url.match(new RegExp('[?&]' + name + '=([^&#]*)')); return m ? decodeURIComponent(m[1]) : ''; };
+  if (/otp\.php/.test(url)) return { status: 200, body: JSON.stringify(headers.otp === '111111' ? { status: 'ok', usertoken: TOKEN } : { status: 'error', error_msg: 'bad' }) };
+  if (/main\.php/.test(url)) return { status: 200, body: JSON.stringify(HOME) };
+  if (/search\.php/.test(url)) return { status: 200, body: JSON.stringify(q('s') === 'none' ? { imgcdn: TPL, searchResult: 'No Result Found!' } : { imgcdn: TPL, searchResult: [{ id: '777', t: 'Found' }] }) };
+  if (/post\.php/.test(url)) {
+    const id = q('id');
+    if (id === '222') return { status: 200, body: JSON.stringify(POST_SERIES) };
+    if (id === '404') return { status: 200, body: JSON.stringify({ status: 'ok', title: null, type: null }) };
+    return { status: 200, body: JSON.stringify(Object.assign({}, POST_MOVIE, { title: id === '333' ? 'Third' : POST_MOVIE.title })) };
+  }
+  if (/episodes\.php/.test(url)) return { status: 200, body: JSON.stringify(SEASON_PAGES[q('id') + ':' + q('page')] || { episodes: [] }) };
+  if (/player\.php/.test(url)) {
+    state.player++;
+    const good = headers.usertoken === TOKEN && !state.expired;
+    return { status: 200, body: JSON.stringify(good ? { status: 'ok', video_link: 'https://tv.imgcdn.kim/newtv/hls/' + headers.ott + '/' + q('id') + '.m3u8?in=abc::def::1790701931::ni::t', referer: 'https://net52.cc' } : { status: 'otp', video_link: 'https://tv.imgcdn.kim/newtv/hls/nf/' + q('id') + '.m3u8' }) };
+  }
+  return { status: 404, body: '{}' };
+}
+
+function run(file, variant, fn, arg, cache, state) {
+  state = state || { player: 0 };
+  return new Promise((resolve) => {
+    const queue = [];
+    let inflight = 0, finished = false, result = null;
+    const timers = new Map();
+    const manifest = Object.assign({}, source.config, variant.config, { id: variant.id, baseUrl: source.baseUrl });
+    const calls = [];
+    const host = {
+      meta: () => JSON.stringify({ id: variant.id }),
+      settings: () => JSON.stringify({ manifest, cache: cache || {} }),
+      fetch: (id, url, method, headersJson, body, hasBody, follow) => {
+        calls.push(url);
+        const hdrs = JSON.parse(headersJson);
+        inflight++;
+        const r = respond(url, hdrs, state);
+        queue.push(() => {
+          inflight--;
+          const b = Buffer.from(r.body, 'utf8');
+          ctx.__onFetch(id, JSON.stringify({ status: r.status, statusText: '', url, headers: r.headers || {}, b64: b.toString('base64'), charset: 'utf-8', truncated: false }));
+        });
+      },
+      decode: (b64) => Buffer.from(b64, 'base64').toString('utf8'),
+      encodeUtf8: (s) => Buffer.from(s, 'utf8').toString('base64'),
+      arrayBuffer: () => { throw new Error('force JS fallback'); },
+      timer: (id, ms) => { timers.set(id, Date.now() + ms); queue.push(() => {}); },
+      clearTimer: (id) => timers.delete(id),
+      done: (json) => { if (!finished) { finished = true; result = json; } },
+    };
+    const ctx = vm.createContext({ Host: host });
+    vm.runInContext('delete this.Promise', ctx);
+    for (const [n, c] of SHIMS) vm.runInContext(c, ctx, { filename: n });
+    vm.runInContext('delete this.Host', ctx);
+    vm.runInContext('(function(){\n' + fs.readFileSync(path.join(assetDir, file), 'utf8') + '\n}).call(this);', ctx, { filename: file });
+    ctx.__call('run', JSON.stringify({ fn, arg: arg === undefined ? null : arg }));
+    const t0 = Date.now();
+    (function pump() {
+      ctx.__drainMicrotasks();
+      while (queue.length) { queue.shift()(); ctx.__drainMicrotasks(); }
+      for (const [id, at] of [...timers]) if (at <= Date.now()) { timers.delete(id); ctx.__onTimer(id); ctx.__drainMicrotasks(); }
+      if (finished || Date.now() - t0 > 5000 || (!queue.length && !inflight && !timers.size)) {
+        return resolve({ result: result && JSON.parse(result), calls });
+      }
+      setTimeout(pump, 1);
+    })();
+  });
+}
+
+(async () => {
+  const nf = source.variants.find(v => v.id === 'netflix');
+  const hs = source.variants.find(v => v.id === 'hotstar');
+
+  let r = await run('catalog.js', nf, 'getHome');
+  assert(r.result && r.result.res.success, 'getHome failed: ' + JSON.stringify(r.result));
+  const home = r.result.res.data;
+  assert(home.Featured.length === 1 && home.Trending.length === 2 && home['Top 10'].length === 1, 'home rows');
+  assert(/\/poster\/v\/333\.jpg$/.test(home['Top 10'][0].posterUrl), 'tall template for v rows');
+  assert(/post\.php\?id=111&ott=nf$/.test(home.Trending[0].url), 'item url');
+  assert(home.Featured[0].posterUrl === 'https://imgcdn.kim/poster/h/900.jpg' && home.Featured[0].landscape === true, 'hero landscape img');
+  assert(home.Featured[0].logoUrl && home.Featured[0].description === 'Hero plot' && home.Featured[0].contentRating === 'U/A 16+', 'hero meta');
+  assert(home.Trending[0].landscape === true && home['Top 10'][0].landscape === false, 'row orientation');
+
+  r = await run('catalog.js', nf, 'search', 'found');
+  assert(r.result.res.success && r.result.res.data[0].title === 'Found', 'search');
+  r = await run('catalog.js', nf, 'search', 'none');
+  assert(r.result.res.success && r.result.res.data.length === 0, 'search miss string');
+
+  r = await run('catalog.js', nf, 'load', 'https://tv.imgcdn.kim/newtv/post.php?id=111&ott=nf');
+  const movie = r.result.res.data;
+  assert(r.result.res.success && movie.type === 'movie' && movie.episodes.length === 1, 'load movie');
+  assert(movie.title === 'Movie X' && movie.duration === 100 && movie.score === 7.5, 'movie meta');
+  assert(movie.cast.length === 2 && movie.recommendations.length === 1, 'cast/recs');
+  assert(/player\.php\?id=111&ott=nf$/.test(movie.episodes[0].url), 'movie play url');
+
+  r = await run('catalog.js', nf, 'load', 'https://tv.imgcdn.kim/newtv/post.php?id=222&ott=nf');
+  const series = r.result.res.data;
+  assert(r.result.res.success && series.type === 'series' && series.episodes.length === 4, 'load series: ' + JSON.stringify(r.result));
+  assert(series.episodes[0].season === 1 && series.episodes[3].season === 2 && series.episodes[3].episode === 2, 'season ordering');
+  assert(series.episodes[0].runtime === 45, 'episode runtime');
+
+  r = await run('catalog.js', nf, 'load', 'https://tv.imgcdn.kim/newtv/post.php?id=404&ott=nf');
+  assert(r.result.res.success === false, 'unknown title fails');
+
+  let state = { player: 0 };
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=pv', undefined, state);
+  assert(r.result.res.success && r.result.res.data[0].type === 'hls' && /hls\/pv\/111\.m3u8\?in=/.test(r.result.res.data[0].url), 'stream ok');
+  assert(r.result.res.data[0].headers.Referer === 'https://net52.cc', 'stream referer');
+  assert(r.result.cache.newtv_usertoken && r.result.cache.newtv_usertoken.v === TOKEN, 'token cached');
+
+  state = { player: 0 };
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', { newtv_usertoken: { v: 'stale', t: Date.now() } }, state);
+  assert(r.result.res.success && state.player === 2, 'stale token triggers one refresh');
+
+  state = { player: 0, expired: true };
+  r = await run('stream.js', hs, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=hs', undefined, state);
+  assert(r.result.res.success === false && r.result.res.errorCode === 'STREAM_ERROR', 'stream failure surfaces as errorCode');
+
+  r = await run('catalog.js', nf, 'titles', JSON.stringify(['111', '333']));
+  assert(r.result.res.success && r.result.res.data['111'] === 'Movie X' && r.result.res.data['333'] === 'Third', 'titles: ' + JSON.stringify(r.result));
+  assert(r.result.res.types['111'] === 'movie', 'movie type');
+  r = await run('catalog.js', nf, 'titles', JSON.stringify(['222']));
+  assert(r.result.res.types['222'] === 'series', 'series type: ' + JSON.stringify(r.result));
+
+  r = await run('catalog.js', nf, 'titles', '[]');
+  assert(r.result.res.success && Object.keys(r.result.res.data).length === 0 && r.calls.length === 0, 'empty batch makes no requests');
+
+  const bad = await run('catalog.js', nf, 'nope');
+  assert(bad.result.res.success === false, 'unknown fn fails cleanly');
+
+  console.log('soryn shim OK');
+})().catch(e => { console.error(e); process.exit(1); });
