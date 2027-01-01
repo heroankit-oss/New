@@ -15,7 +15,9 @@ Ek hi plugin, teen catalogs (NetMirror app ke teen sections):
 | **Disney+ Hotstar** | Movies + series (Hotstar section) |
 
 - Streams HLS (m3u8) hain; koi WebView/Cloudflare code nahi hai.
-- **Abuse protection:** API base har session me `checknewtv.php` se auto-resolve hota hai (NetMirror domain rotation handle karta hai), player requests throttle hoti hain, aur agar server "abuse warning" wala decoy video bheje to extension use play karne ke bajaye clean error dikhata hai aur naye token ke saath ek retry karta hai.
+- **Abuse protection (v13+):** API base har session me `checknewtv.php` se auto-resolve hota hai (NetMirror domain rotation handle karta hai), player requests throttle hoti hain, aur agar server "abuse warning" wala decoy video bheje to extension use play karne ke bajaye clean error dikhata hai aur naye token ke saath ek retry karta hai. "Too many requests" / 429 responses bhi clean message ke saath handle hote hain.
+- **Catalog cache + throttle (v14):** browse/search/detail responses 3 min ke liye cache hote hain (repeat navigation par zero requests), saari catalog requests ke beech 150ms gap, aur title-resolution batch max 4 parallel requests - rate limit lagne ka main khatra khatam.
+- **Personal token (v14):** Extension settings → Personal access → Personal token me apna usertoken paste karo (NetMirror app me apne number se login karke milta hai). Set karne par player requests aapke dedicated token se jaati hain - shared guest OTP pool ke aggregate abuse se alag. Khali chhod kar save karo to guest flow wapas.
 - Extension ki settings me: catalogs on/off, short names (`Netflix` / `Prime Video` / `Disney+ Hotstar`), home rows hide/reorder, poster labels.
 
 ## Apni repo host karke install karo (recommended)

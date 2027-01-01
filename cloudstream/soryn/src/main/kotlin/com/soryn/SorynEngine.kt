@@ -76,7 +76,9 @@ object SorynEngine {
         val file = if (fn == "loadStreams") "stream.js" else "catalog.js"
         val src = script(file) ?: return null
 
-        val settings = JSONObject().put("manifest", variant.manifest).put("cache", SorynStore.snapshot()).toString()
+        val manifest = JSONObject(variant.manifest.toString())
+        SorynSettings.personalToken.takeIf { it.isNotBlank() }?.let { manifest.put("personalToken", it) }
+        val settings = JSONObject().put("manifest", manifest).put("cache", SorynStore.snapshot()).toString()
         val args = JSONObject().put("fn", fn).put("arg", arg ?: JSONObject.NULL).toString()
 
         val raw = try {

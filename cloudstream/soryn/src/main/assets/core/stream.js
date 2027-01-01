@@ -35,7 +35,8 @@
             return fetch(base + route + (qs.length ? "?" + qs.join("&") : ""), { method: "GET", headers: all })
                 .then(function (res) {
                     return res.text().then(function (text) {
-                        if (res.status !== 200) throw new Error("upstream HTTP " + res.status + " on " + route);
+                        if (res.status === 429) throw new Error(RATE_MSG);
+                    if (res.status !== 200) throw new Error("upstream HTTP " + res.status + " on " + route);
                         var trimmed = String(text || "").trim();
                         if (trimmed.charAt(0) !== "{") throw new Error("unexpected body on " + route);
                         return JSON.parse(trimmed);
@@ -54,7 +55,13 @@
         return token.toLowerCase().indexOf("unknown") !== 0;
     }
 
+    function customToken() {
+        try { return String((runtimeManifest && runtimeManifest.personalToken) || "").trim(); } catch (e) { return ""; }
+    }
+
     function getUserToken(force) {
+        var custom = customToken();
+        if (custom) return Promise.resolve(custom);
         if (!force) {
             var cached = cacheGet(atob("bmV3dHZfdXNlcnRva2Vu"), TOKEN_TTL);
             if (cached) return Promise.resolve(cached);
@@ -72,6 +79,7 @@
     var PLAYER_GAP = 1000;
     var lastPlayerAt = null;
     var ABUSE_MSG = "NetMirror rate limited (abuse warning) - wait a few minutes and try again";
+    var RATE_MSG = "NetMirror rate limited - wait a few minutes and try again";
 
     function throttlePlayer() {
         if (lastPlayerAt === null) {
@@ -93,7 +101,8 @@
 
     function abuseText(json) {
         try {
-            return JSON.stringify(json).toLowerCase().indexOf("abuse") !== -1;
+            var t = JSON.stringify(json).toLowerCase();
+            return t.indexOf("abuse") !== -1 || t.indexOf("too many requests") !== -1 || t.indexOf("rate limit") !== -1;
         } catch (e) {
             return false;
         }
@@ -146,13 +155,20 @@
             return usable(json) && !abuseText(json);
         }
 
+        function failMessage(first, fresh) {
+            if (usable(first) || usable(fresh)) return ABUSE_MSG;
+            if (customToken() && ((first && first.status === "otp") || (fresh && fresh.status === "otp")))
+                return "Personal token expired or invalid - update it in NetMirror Personal settings";
+            return "no valid usertoken - OTP login required";
+        }
+
         resolve(false)
             .then(function (first) {
                 if (settled(first) && linkMatchesId(first.video_link, media.id)) return first;
                 return resolve(true).then(function (fresh) {
                     if (settled(fresh)) return fresh;
                     if (settled(first)) return first;
-                    throw new Error(usable(first) || usable(fresh) ? ABUSE_MSG : "no valid usertoken - OTP login required");
+                    throw new Error(failMessage(first, fresh));
                 });
             })
             .then(function (json) {

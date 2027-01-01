@@ -1,11 +1,13 @@
 package com.soryn
 
 import android.content.Context
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -103,6 +105,11 @@ object SorynSettingsUi {
 
         val dirtyChip = text(ctx, "●  Unsaved changes", 13f, WARN, bold = true).apply { visibility = View.GONE }
         val subtitle = text(ctx, "NetMirror Personal catalogs", 14f, C.TEXT_DIM)
+        val tokenSub = text(
+            ctx,
+            if (SorynSettings.personalToken.isBlank()) "Not set - using shared guest access" else "Saved - using your personal token",
+            13f, C.TEXT_DIM
+        )
 
         fun restartState() = listOf(
             catalogToggles.joinToString("") { if (it.second.checked) "1" else "0" },
@@ -138,6 +145,39 @@ object SorynSettingsUi {
 
         fun resetButton(onClick: () -> Unit) = button(ctx, "Reset to defaults", filled = false) { onClick() }
 
+        fun editPersonalToken() {
+            val et = EditText(ctx).apply {
+                typeface = Fonts.regular
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                hint = "aaaa...::bbbb...::1790701931::ni"
+                setText(SorynSettings.personalToken)
+                setSelection(text.length)
+                textSize = 15f
+                setTextColor(C.TEXT)
+                setHintTextColor(C.TEXT_FAINT)
+                background = null
+                setSingleLine(false)
+                noFullscreenIme()
+                setPadding(0, dp(ctx, 4), 0, dp(ctx, 4))
+            }
+            modalSheet(ctx, "Personal token",
+                onConfirm = {
+                    val v = et.text.toString().trim()
+                    SorynSettings.personalToken = v
+                    tokenSub.text = if (v.isBlank()) "Not set - using shared guest access" else "Saved - using your personal token"
+                    toast(ctx, if (v.isBlank()) "Personal token cleared" else "Personal token saved - applies immediately")
+                }) {
+                LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(fieldCard(ctx, et))
+                    addView(text(ctx, "Optional. NetMirror app me apne number se login karke jo usertoken banta hai use yahan paste karo - requests phir aapke dedicated token se jayengi, shared guest OTP pool se alag. Khali chhod kar Save dabao to guest access wapas.", 13f, C.TEXT_DIM).apply {
+                        setLineSpacing(0f, 1.25f)
+                        setPadding(dp(ctx, Sp.S), dp(ctx, Sp.M), dp(ctx, Sp.S), 0)
+                    })
+                }
+            }
+        }
+
         catList.addView(sectionLabel(ctx, "Catalogs", first = true))
         val firstCatalog = catList.childCount
         catalogToggles.forEach { (v, t) ->
@@ -150,6 +190,11 @@ object SorynSettingsUi {
         catList.addView(sectionLabel(ctx, "Names"))
         catList.addView(
             toggleCard(ctx, "Short names", "Show \"Disney\" instead of \"NetMirror Personal Disney\". Applies after restart", shortToggle),
+            lp(ctx, top = 0)
+        )
+        catList.addView(sectionLabel(ctx, "Personal access"))
+        catList.addView(
+            menuCard(ctx, IconView.Kind.KEY, C.ICON, "Personal token", tokenSub) { editPersonalToken() },
             lp(ctx, top = 0)
         )
         catList.addView(resetButton {

@@ -22,6 +22,10 @@ object SorynSettings {
         get() = prefs?.getBoolean("hide_labels", false) ?: false
         set(v) { prefs?.edit()?.putBoolean("hide_labels", v)?.commit() }
 
+    var personalToken: String
+        get() = prefs?.getString("personal_token", null)?.trim().orEmpty()
+        set(v) { prefs?.edit()?.putString("personal_token", v.trim())?.commit() }
+
     fun catalogEnabled(id: String): Boolean = prefs?.getBoolean("cat_$id", true) ?: true
 
     fun setCatalogEnabled(id: String, on: Boolean) {

@@ -38,19 +38,19 @@ function respond(url, headers, state) {
     state.player++;
     if (state.abuse) return { status: 200, body: JSON.stringify({ status: 'ok', video_link: 'https://tv.imgcdn.kim/newtv/hls/nf/ABUSEWARNING.m3u8?in=abc::def::1790701931::ni', referer: 'https://net52.cc', msg: 'dont abuse our api' }) };
     if (state.mismatch && state.player === 1) return { status: 200, body: JSON.stringify({ status: 'ok', video_link: 'https://tv.imgcdn.kim/newtv/hls/nf/999.m3u8?in=abc::def::1790701931::ni', referer: 'https://net52.cc' }) };
-    const good = headers.usertoken === TOKEN && !state.expired;
+    const good = !state.expired && (headers.usertoken === TOKEN || (state.customToken && headers.usertoken === state.customToken));
     return { status: 200, body: JSON.stringify(good ? { status: 'ok', video_link: 'https://tv.imgcdn.kim/newtv/hls/' + headers.ott + '/' + q('id') + '.m3u8?in=abc::def::1790701931::ni::t', referer: 'https://net52.cc' } : { status: 'otp', video_link: 'https://tv.imgcdn.kim/newtv/hls/nf/' + q('id') + '.m3u8' }) };
   }
   return { status: 404, body: '{}' };
 }
 
-function run(file, variant, fn, arg, cache, state) {
+function run(file, variant, fn, arg, cache, state, manifestExtra) {
   state = state || { player: 0 };
   return new Promise((resolve) => {
     const queue = [];
     let inflight = 0, finished = false, result = null;
     const timers = new Map();
-    const manifest = Object.assign({}, source.config, variant.config, { id: variant.id, baseUrl: source.baseUrl });
+    const manifest = Object.assign({}, source.config, variant.config, { id: variant.id, baseUrl: source.baseUrl }, manifestExtra || {});
     const calls = [];
     const host = {
       meta: () => JSON.stringify({ id: variant.id }),
@@ -152,6 +152,15 @@ function run(file, variant, fn, arg, cache, state) {
   assert(r.result.res.success && /hls\/nf\/111\.m3u8/.test(r.result.res.data[0].url), 'mismatched link retried and replaced: ' + JSON.stringify(r.result));
   assert(state.player === 2, 'mismatch triggers one fresh-token retry');
 
+  state = { player: 0, customToken: 'mytoken::personal::1790701931::ni' };
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { personalToken: 'mytoken::personal::1790701931::ni' });
+  assert(r.result.res.success && /hls\/nf\/111\.m3u8/.test(r.result.res.data[0].url), 'personal token flow works: ' + JSON.stringify(r.result));
+  assert(!r.calls.some(u => /otp\.php/.test(u)), 'personal token skips OTP');
+
+  state = { player: 0 };
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { personalToken: 'expired::token::111::ni' });
+  assert(r.result.res.success === false && /Personal token/.test(r.result.res.message || ''), 'expired personal token message: ' + JSON.stringify(r.result.res));
+
   r = await run('catalog.js', nf, 'titles', JSON.stringify(['111', '333']));
   assert(r.result.res.success && r.result.res.data['111'] === 'Movie X' && r.result.res.data['333'] === 'Third', 'titles: ' + JSON.stringify(r.result));
   assert(r.result.res.types['111'] === 'movie', 'movie type');
@@ -163,6 +172,15 @@ function run(file, variant, fn, arg, cache, state) {
 
   const bad = await run('catalog.js', nf, 'nope');
   assert(bad.result.res.success === false, 'unknown fn fails cleanly');
+
+  let homeCached = await run('catalog.js', nf, 'getHome');
+  homeCached = await run('catalog.js', nf, 'getHome', undefined, homeCached.result.cache);
+  assert(homeCached.calls.length === 0, 'home served from cache: ' + JSON.stringify(homeCached.calls));
+
+  let loaded = await run('catalog.js', nf, 'load', 'https://tv.imgcdn.kim/newtv/post.php?id=111&ott=nf');
+  const cached = await run('catalog.js', nf, 'titles', JSON.stringify(['111']), loaded.result.cache);
+  assert(cached.result.res.success && cached.result.res.data['111'] === 'Movie X', 'titles value ok');
+  assert(cached.calls.length === 0, 'titles reuse cached post: ' + JSON.stringify(cached.calls));
 
   console.log('soryn shim OK');
 })().catch(e => { console.error(e); process.exit(1); });
