@@ -14,6 +14,44 @@
     var OTT_BY_PROVIDER = { netflix: "nf", prime: "pv", hotstar: "hs" };
     var OTTS = { nf: true, pv: true, hs: true };
 
+    var RATE_MSG = "NetMirror rate limited - wait a few minutes and try again";
+    var RESP_TTL = 180000;
+    var CAT_GAP = 150;
+    var nextSlot = 0;
+
+    function cacheGet(key, ttl) {
+        try { return g.cache ? g.cache.get(key, ttl) : null; } catch (e) { return null; }
+    }
+
+    function cacheSet(key, value) {
+        try { if (g.cache) g.cache.set(key, value); } catch (e) { }
+    }
+
+    function throttleCat() {
+        var now = Date.now();
+        var start = Math.max(now, nextSlot);
+        nextSlot = start + CAT_GAP;
+        var wait = start - now;
+        if (wait <= 0) return Promise.resolve();
+        return new Promise(function (done) { setTimeout(done, wait); });
+    }
+
+    function pooledMap(items, limit, fn) {
+        var results = new Array(items.length);
+        var next = 0;
+        function worker() {
+            if (next >= items.length) return Promise.resolve();
+            var i = next++;
+            return Promise.resolve()
+                .then(function () { return fn(items[i], i); })
+                .then(function (r) { results[i] = r; }, function () { results[i] = null; })
+                .then(worker);
+        }
+        var workers = [];
+        for (var w = 0; w < limit && w < items.length; w++) workers.push(worker());
+        return Promise.all(workers).then(function () { return results; });
+    }
+
     function defaultOtt() {
         return OTT_BY_PROVIDER[String(runtimeManifest.providerId || "netflix").toLowerCase().trim()] || "nf";
     }
@@ -69,19 +107,29 @@
 
     function getJson(route, ott, query) {
         var qs = [];
-        var keys = Object.keys(query || {});
+        var keys = Object.keys(query || {}).sort();
         for (var i = 0; i < keys.length; i++) {
             qs.push(encodeURIComponent(keys[i]) + "=" + encodeURIComponent(query[keys[i]]));
         }
+        var key = "cat:" + route + "|" + (ott || "") + "|" + qs.join("&");
+        var cached = cacheGet(key, RESP_TTL);
+        if (cached) {
+            try { return Promise.resolve(JSON.parse(cached)); } catch (e) { }
+        }
         var headers = { "x-requested-with": REQUESTED_WITH, "User-Agent": API_USER_AGENT };
         if (ott) headers["ott"] = ott;
-        return g.nettvApiBase(BASE_URL).then(function (base) {
-            return fetch(base + route + (qs.length ? "?" + qs.join("&") : ""), { method: "GET", headers: headers }).then(function (res) {
-                return res.text().then(function (text) {
-                    if (res.status !== 200) throw new Error("upstream HTTP " + res.status + " on " + route);
-                    var trimmed = String(text || "").trim();
-                    if (trimmed.charAt(0) !== "{") throw new Error("unexpected body on " + route);
-                    return JSON.parse(trimmed);
+        return throttleCat().then(function () {
+            return g.nettvApiBase(BASE_URL).then(function (base) {
+                return fetch(base + route + (qs.length ? "?" + qs.join("&") : ""), { method: "GET", headers: headers }).then(function (res) {
+                    return res.text().then(function (text) {
+                        if (res.status === 429) throw new Error(RATE_MSG);
+                        if (res.status !== 200) throw new Error("upstream HTTP " + res.status + " on " + route);
+                        var trimmed = String(text || "").trim();
+                        if (trimmed.charAt(0) !== "{") throw new Error("unexpected body on " + route);
+                        var json = JSON.parse(trimmed);
+                        cacheSet(key, trimmed);
+                        return json;
+                    });
                 });
             });
         });
@@ -407,7 +455,7 @@
             return;
         }
         var ott = defaultOtt();
-        Promise.all(ids.map(function (rawId) {
+        pooledMap(ids, 4, function (rawId) {
             var id = String(rawId);
             return getJson("post.php", ott, { id: id })
                 .then(function (json) {
@@ -417,7 +465,7 @@
                 .then(null, function () {
                     return { id: id, title: "", kind: "" };
                 });
-        }))
+        })
             .then(function (rows) {
                 var out = {};
                 var types = {};
