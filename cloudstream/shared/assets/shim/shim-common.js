@@ -381,4 +381,31 @@
       }
     });
   };
+  g.nettvApiBase = function (fallback) {
+    if (!g.__nettvBaseP) {
+      g.__nettvBaseP = (function () {
+        try {
+          var hit = g.cache ? g.cache.get('newtv_api_base', 21600000) : null;
+          if (hit && /^https:\/\//.test(String(hit))) return Promise.resolve(String(hit));
+        } catch (e) {}
+        var hosts = ['https://mobidetect.cc', 'https://mobiledetects.com'];
+        var attempt = function (i) {
+          if (i >= hosts.length) return Promise.resolve(fallback);
+          return fetch(hosts[i] + '/checknewtv.php', { method: 'GET', headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0 (Linux; Android 10; K)' } })
+            .then(function (res) { return res.text(); })
+            .then(function (text) {
+              var base = g.atob(String(JSON.parse(String(text || '')).token_hash || '')).replace(/\/+$/, '');
+              if (!/^https:\/\//.test(base)) throw new Error('bad token_hash');
+              return base + '/newtv/';
+            })
+            .then(function (base) {
+              try { if (g.cache) g.cache.set('newtv_api_base', base); } catch (e) {}
+              return base;
+            }, function () { return attempt(i + 1); });
+        };
+        return attempt(0).then(null, function () { return fallback; });
+      })();
+    }
+    return g.__nettvBaseP;
+  };
 })(this);

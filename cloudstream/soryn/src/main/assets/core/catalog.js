@@ -73,15 +73,16 @@
         for (var i = 0; i < keys.length; i++) {
             qs.push(encodeURIComponent(keys[i]) + "=" + encodeURIComponent(query[keys[i]]));
         }
-        var url = BASE_URL + route + (qs.length ? "?" + qs.join("&") : "");
         var headers = { "x-requested-with": REQUESTED_WITH, "User-Agent": API_USER_AGENT };
         if (ott) headers["ott"] = ott;
-        return fetch(url, { method: "GET", headers: headers }).then(function (res) {
-            return res.text().then(function (text) {
-                if (res.status !== 200) throw new Error("upstream HTTP " + res.status + " on " + route);
-                var trimmed = String(text || "").trim();
-                if (trimmed.charAt(0) !== "{") throw new Error("unexpected body on " + route);
-                return JSON.parse(trimmed);
+        return g.nettvApiBase(BASE_URL).then(function (base) {
+            return fetch(base + route + (qs.length ? "?" + qs.join("&") : ""), { method: "GET", headers: headers }).then(function (res) {
+                return res.text().then(function (text) {
+                    if (res.status !== 200) throw new Error("upstream HTTP " + res.status + " on " + route);
+                    var trimmed = String(text || "").trim();
+                    if (trimmed.charAt(0) !== "{") throw new Error("unexpected body on " + route);
+                    return JSON.parse(trimmed);
+                });
             });
         });
     }

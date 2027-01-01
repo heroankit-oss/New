@@ -31,15 +31,17 @@
         var all = { "x-requested-with": REQUESTED_WITH, "User-Agent": API_USER_AGENT };
         var extra = Object.keys(headers || {});
         for (var j = 0; j < extra.length; j++) all[extra[j]] = headers[extra[j]];
-        return fetch(BASE_URL + route + (qs.length ? "?" + qs.join("&") : ""), { method: "GET", headers: all })
-            .then(function (res) {
-                return res.text().then(function (text) {
-                    if (res.status !== 200) throw new Error("upstream HTTP " + res.status + " on " + route);
-                    var trimmed = String(text || "").trim();
-                    if (trimmed.charAt(0) !== "{") throw new Error("unexpected body on " + route);
-                    return JSON.parse(trimmed);
+        return g.nettvApiBase(BASE_URL).then(function (base) {
+            return fetch(base + route + (qs.length ? "?" + qs.join("&") : ""), { method: "GET", headers: all })
+                .then(function (res) {
+                    return res.text().then(function (text) {
+                        if (res.status !== 200) throw new Error("upstream HTTP " + res.status + " on " + route);
+                        var trimmed = String(text || "").trim();
+                        if (trimmed.charAt(0) !== "{") throw new Error("unexpected body on " + route);
+                        return JSON.parse(trimmed);
+                    });
                 });
-            });
+        });
     }
 
     function hasValidStreamToken(link) {
@@ -65,6 +67,41 @@
             }
             throw new Error((json && json.error_msg) ? String(json.error_msg) : "Failed to obtain usertoken");
         });
+    }
+
+    var PLAYER_GAP = 1000;
+    var lastPlayerAt = null;
+    var ABUSE_MSG = "NetMirror rate limited (abuse warning) - wait a few minutes and try again";
+
+    function throttlePlayer() {
+        if (lastPlayerAt === null) {
+            lastPlayerAt = Date.now();
+            return Promise.resolve();
+        }
+        var wait = PLAYER_GAP - (Date.now() - lastPlayerAt);
+        if (wait <= 0) {
+            lastPlayerAt = Date.now();
+            return Promise.resolve();
+        }
+        return new Promise(function (done) {
+            setTimeout(function () {
+                lastPlayerAt = Date.now();
+                done();
+            }, wait);
+        });
+    }
+
+    function abuseText(json) {
+        try {
+            return JSON.stringify(json).toLowerCase().indexOf("abuse") !== -1;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function linkMatchesId(link, id) {
+        var m = String(link || "").match(/\/hls\/[a-z0-9]+\/([^\/?#]+)\.(?:m3u8|mp4)/i);
+        return !m || String(m[1]).toLowerCase() === String(id).toLowerCase();
     }
 
     function parseMediaUrl(url) {
@@ -94,8 +131,10 @@
         }
 
         function resolve(force) {
-            return getUserToken(force).then(function (token) {
-                return getJson("player.php", { id: media.id }, { "ott": media.ott, "usertoken": token });
+            return throttlePlayer().then(function () {
+                return getUserToken(force).then(function (token) {
+                    return getJson("player.php", { id: media.id }, { "ott": media.ott, "usertoken": token });
+                });
             });
         }
 
@@ -103,11 +142,21 @@
             return json && json.status !== "otp" && hasValidStreamToken(json.video_link);
         }
 
+        function settled(json) {
+            return usable(json) && !abuseText(json);
+        }
+
         resolve(false)
-            .then(function (json) {
-                return usable(json) ? json : resolve(true);
+            .then(function (first) {
+                if (settled(first) && linkMatchesId(first.video_link, media.id)) return first;
+                return resolve(true).then(function (fresh) {
+                    if (settled(fresh)) return fresh;
+                    if (settled(first)) return first;
+                    throw new Error(usable(first) || usable(fresh) ? ABUSE_MSG : "no valid usertoken - OTP login required");
+                });
             })
             .then(function (json) {
+                if (abuseText(json)) throw new Error(ABUSE_MSG);
                 if (!usable(json)) throw new Error("no valid usertoken - OTP login required");
                 var referer = json.referer ? String(json.referer).trim() : "";
                 cb({

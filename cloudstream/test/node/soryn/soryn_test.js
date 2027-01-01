@@ -23,6 +23,7 @@ const TOKEN = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa::bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 
 function respond(url, headers, state) {
   const q = (name) => { const m = url.match(new RegExp('[?&]' + name + '=([^&#]*)')); return m ? decodeURIComponent(m[1]) : ''; };
+  if (/checknewtv\.php/.test(url)) return { status: 200, body: JSON.stringify({ token_hash: Buffer.from('https://tv.imgcdn.kim').toString('base64'), doms: 'false', var: '1.0' }) };
   if (/otp\.php/.test(url)) return { status: 200, body: JSON.stringify(headers.otp === '111111' ? { status: 'ok', usertoken: TOKEN } : { status: 'error', error_msg: 'bad' }) };
   if (/main\.php/.test(url)) return { status: 200, body: JSON.stringify(HOME) };
   if (/search\.php/.test(url)) return { status: 200, body: JSON.stringify(q('s') === 'none' ? { imgcdn: TPL, searchResult: 'No Result Found!' } : { imgcdn: TPL, searchResult: [{ id: '777', t: 'Found' }] }) };
@@ -35,6 +36,8 @@ function respond(url, headers, state) {
   if (/episodes\.php/.test(url)) return { status: 200, body: JSON.stringify(SEASON_PAGES[q('id') + ':' + q('page')] || { episodes: [] }) };
   if (/player\.php/.test(url)) {
     state.player++;
+    if (state.abuse) return { status: 200, body: JSON.stringify({ status: 'ok', video_link: 'https://tv.imgcdn.kim/newtv/hls/nf/ABUSEWARNING.m3u8?in=abc::def::1790701931::ni', referer: 'https://net52.cc', msg: 'dont abuse our api' }) };
+    if (state.mismatch && state.player === 1) return { status: 200, body: JSON.stringify({ status: 'ok', video_link: 'https://tv.imgcdn.kim/newtv/hls/nf/999.m3u8?in=abc::def::1790701931::ni', referer: 'https://net52.cc' }) };
     const good = headers.usertoken === TOKEN && !state.expired;
     return { status: 200, body: JSON.stringify(good ? { status: 'ok', video_link: 'https://tv.imgcdn.kim/newtv/hls/' + headers.ott + '/' + q('id') + '.m3u8?in=abc::def::1790701931::ni::t', referer: 'https://net52.cc' } : { status: 'otp', video_link: 'https://tv.imgcdn.kim/newtv/hls/nf/' + q('id') + '.m3u8' }) };
   }
@@ -137,6 +140,17 @@ function run(file, variant, fn, arg, cache, state) {
   state = { player: 0, expired: true };
   r = await run('stream.js', hs, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=hs', undefined, state);
   assert(r.result.res.success === false && r.result.res.errorCode === 'STREAM_ERROR', 'stream failure surfaces as errorCode');
+
+  state = { player: 0, abuse: true };
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state);
+  assert(r.result.res.success === false, 'abuse decoy is not surfaced: ' + JSON.stringify(r.result));
+  assert(/abuse/i.test(r.result.res.message || ''), 'abuse message surfaced: ' + JSON.stringify(r.result.res));
+  assert(state.player === 2, 'abuse triggers one fresh-token retry');
+
+  state = { player: 0, mismatch: true };
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state);
+  assert(r.result.res.success && /hls\/nf\/111\.m3u8/.test(r.result.res.data[0].url), 'mismatched link retried and replaced: ' + JSON.stringify(r.result));
+  assert(state.player === 2, 'mismatch triggers one fresh-token retry');
 
   r = await run('catalog.js', nf, 'titles', JSON.stringify(['111', '333']));
   assert(r.result.res.success && r.result.res.data['111'] === 'Movie X' && r.result.res.data['333'] === 'Third', 'titles: ' + JSON.stringify(r.result));

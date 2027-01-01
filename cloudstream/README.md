@@ -15,6 +15,7 @@ Ek hi plugin, teen catalogs (NetMirror app ke teen sections):
 | **Disney+ Hotstar** | Movies + series (Hotstar section) |
 
 - Streams HLS (m3u8) hain; koi WebView/Cloudflare code nahi hai.
+- **Abuse protection:** API base har session me `checknewtv.php` se auto-resolve hota hai (NetMirror domain rotation handle karta hai), player requests throttle hoti hain, aur agar server "abuse warning" wala decoy video bheje to extension use play karne ke bajaye clean error dikhata hai aur naye token ke saath ek retry karta hai.
 - Extension ki settings me: catalogs on/off, short names (`Netflix` / `Prime Video` / `Disney+ Hotstar`), home rows hide/reorder, poster labels.
 
 ## Apni repo host karke install karo (recommended)
