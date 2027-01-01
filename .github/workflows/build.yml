@@ -163,7 +163,7 @@ jobs:
           base = (os.environ.get("BASE_OVERRIDE") or "").rstrip("/")
           if not base:
               if host == "github.com":
-                  base = f"https://raw.githubusercontent.com/{REPO}/{os.environ['BUILDS_BRANCH']}"
+                  base = f"https://raw.githubusercontent.com/{os.environ['REPO']}/{os.environ['BUILDS_BRANCH']}"
               elif pages_host:
                   base = f"https://{owner.lower()}.{pages_host}/{name}"
               else:
