@@ -59,23 +59,6 @@
         try { return String((runtimeManifest && runtimeManifest.personalToken) || "").trim(); } catch (e) { return ""; }
     }
 
-    function getUserToken(force) {
-        var custom = customToken();
-        if (custom) return Promise.resolve(custom);
-        if (!force) {
-            var cached = cacheGet(atob("bmV3dHZfdXNlcnRva2Vu"), TOKEN_TTL);
-            if (cached) return Promise.resolve(cached);
-        }
-        return getJson("otp.php", {}, { "otp": atob("MTExMTEx") }).then(function (json) {
-            var token = json && json.usertoken ? String(json.usertoken).trim() : "";
-            if (json && json.status === "ok" && token) {
-                cacheSet(atob("bmV3dHZfdXNlcnRva2Vu"), token);
-                return token;
-            }
-            throw new Error((json && json.error_msg) ? String(json.error_msg) : "Failed to obtain usertoken");
-        });
-    }
-
     var PLAYER_GAP = 1000;
     var lastPlayerAt = null;
     var ABUSE_MSG = "NetMirror rate limited (abuse warning) - wait a few minutes and try again";
@@ -136,11 +119,35 @@
 
     function webDomain() {
         var d = String(runtimeManifest.webDomain || "").trim();
-        return d ? d.replace(/\/+$/, "") : "";
+        if (!d) return "";
+        d = d.replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+        return "https://" + d;
     }
 
     function webEnabled() {
         return !!webDomain() && !!String(runtimeManifest.webCookie || "").trim();
+    }
+
+    function laneOn(name) {
+        var l = runtimeManifest.lanes;
+        return !l || typeof l !== "object" || l[name] !== false;
+    }
+
+    function webCookieLine() {
+        var raw = String(runtimeManifest.webCookie || "").trim();
+        if (raw.charAt(0) === "[") {
+            try {
+                var arr = JSON.parse(raw);
+                return arr.map(function (c) { return String(c.name) + "=" + String(c.value); }).join("; ");
+            } catch (e) {
+                return raw;
+            }
+        }
+        return raw.replace(/\r?\n/g, " ");
+    }
+
+    function webUa() {
+        return String(runtimeManifest.webUa || "").trim() || WEB_UA;
     }
 
     function webHeaders(base) {
@@ -148,9 +155,9 @@
             "accept": "application/json, text/javascript, */*; q=0.01",
             "accept-language": "en-IN,en-US;q=0.9,en;q=0.8",
             "x-requested-with": "XMLHttpRequest",
-            "user-agent": WEB_UA,
+            "user-agent": webUa(),
             "referer": base + "/home",
-            "cookie": String(runtimeManifest.webCookie || "")
+            "cookie": webCookieLine()
         };
     }
 
@@ -206,8 +213,7 @@
         return base + f;
     }
 
-    function webFlow(media, cb) {
-        var base = webDomain();
+    function webTry(base, media, cb, laneName) {
         var now = Math.floor(Date.now() / 1000);
         return webRaw(base + "/play.php", "POST", "id=" + encodeURIComponent(media.id), base)
             .then(null, function () { return { status: 0, text: "" }; })
@@ -241,10 +247,14 @@
                         out.push({
                             url: webFixUrl(file, base),
                             quality: webQuality(s.label),
-                            name: "NetMirror Personal",
+                            name: laneName || "NetMirror Personal (Web)",
                             title: String((s && s.label) || "").trim() || undefined,
                             type: /\.mpd/i.test(file) ? "dash" : /\.mp4/i.test(file) ? "mp4" : "hls",
-                            headers: { "Referer": base + "/home" },
+                            headers: {
+                                "Referer": base + "/home",
+                                "Cookie": webCookieLine(),
+                                "User-Agent": webUa()
+                            },
                             subtitles: []
                         });
                     }
@@ -259,28 +269,68 @@
                         var su = f.indexOf("http") === 0 ? f : f.indexOf("//") === 0 ? "https:" + f : "https://subscdn.top" + f;
                         subs.push({ name: String((t && t.label) || (t && t.name) || "Subtitles"), url: su, headers: {} });
                     }
-                    cb({
-                        success: true,
-                        data: out.map(function (s) {
-                            s.subtitles = subs;
-                            return s;
-                        }),
-                        cache: {}
-                    });
-                    return true;
+                    function emit() {
+                        cacheSet(WEB_BASE_KEY, base);
+                        cb({
+                            success: true,
+                            data: out.map(function (s) {
+                                s.subtitles = subs;
+                                return s;
+                            }),
+                            cache: {}
+                        });
+                        return true;
+                    }
+                    var first = out[0];
+                    if (first.type === "hls") {
+                        return webRaw(first.url, "GET", null, base).then(function (pf) {
+                            var body = String(pf.text || "");
+                            if (pf.status !== 200 || body.indexOf("#EXTM3") === -1) return false;
+                            return emit();
+                        }, function () { return false; });
+                    }
+                    return Promise.resolve(emit());
                 }, function () { return false; });
             });
     }
 
-    function startNewTv(media, cb) {
-        function resolve(force) {
-            return throttlePlayer().then(function () {
-                return getUserToken(force).then(function (token) {
-                    return getJson("player.php", { id: media.id }, { "ott": media.ott, "usertoken": token });
-                });
+    var WEB_BASE_KEY = atob("d2ViX2Jhc2U=");
+    var WEB_BASE_TTL = 14 * 86400 * 1000;
+
+    function webBases() {
+        var d = webDomain();
+        if (!d) return [];
+        var bare = d.replace(/^https?:\/\//i, "");
+        var list = [d];
+        if (!/^www\./.test(bare)) list.push("https://www." + bare);
+        return list;
+    }
+
+    function webFlow(media, cb, laneName) {
+        var bases = webBases();
+        var cached = cacheGet(WEB_BASE_KEY, WEB_BASE_TTL);
+        if (cached && bases.indexOf(cached) !== -1) {
+            bases = [cached].concat(bases.filter(function (b) { return b !== cached; }));
+        }
+        function attempt(i) {
+            if (i >= bases.length) return Promise.resolve(false);
+            return webTry(bases[i], media, cb, laneName).then(function (ok) {
+                if (ok) return true;
+                return attempt(i + 1);
+            }, function () {
+                return attempt(i + 1);
             });
         }
+        return attempt(0);
+    }
 
+    function tokenExpiryMs(token) {
+        var p = String(token || "").split("::");
+        var secs = parseInt(p[2], 10);
+        return isNaN(secs) ? 0 : secs * 1000;
+    }
+
+    function newTvRunner(media, cb, isPersonal, done) {
         function usable(json) {
             return json && json.status !== "otp" && hasValidStreamToken(json.video_link);
         }
@@ -291,39 +341,63 @@
 
         function failMessage(first, fresh) {
             if (usable(first) || usable(fresh)) return ABUSE_MSG;
-            if (customToken() && ((first && first.status === "otp") || (fresh && fresh.status === "otp")))
-                return "Personal token expired or invalid - update it in NetMirror Personal settings";
+            if (isPersonal) return "Personal token expired or invalid - update it in NetMirror Personal settings";
             return "no valid usertoken - OTP login required";
         }
 
-        resolve(false)
-            .then(function (first) {
-                if (settled(first) && linkMatchesId(first.video_link, media.id)) return first;
-                return resolve(true).then(function (fresh) {
-                    if (settled(fresh)) return fresh;
-                    if (settled(first)) return first;
-                    throw new Error(failMessage(first, fresh));
-                });
-            })
-            .then(function (json) {
-                if (abuseText(json)) throw new Error(ABUSE_MSG);
-                if (!usable(json)) throw new Error("no valid usertoken - OTP login required");
-                var referer = json.referer ? String(json.referer).trim() : "";
-                cb({
-                    success: true,
-                    data: [{
-                        url: String(json.video_link).trim(),
-                        quality: "Auto",
-                        name: "NetMirror Personal",
-                        type: "hls",
-                        headers: { "Referer": referer || STREAM_REFERER },
-                        subtitles: []
-                    }]
-                });
-            })
-            .catch(function (e) {
-                cb({ success: false, errorCode: "STREAM_ERROR", message: String(e && (e.stack || e.message) || e) });
+        function token(force) {
+            if (isPersonal) return Promise.resolve(customToken());
+            if (!force) {
+                var cached = cacheGet(atob("bmV3dHZfdXNlcnRva2Vu"), TOKEN_TTL);
+                if (cached) {
+                    var exp = tokenExpiryMs(cached);
+                    if (exp && exp > Date.now() + 600000) return Promise.resolve(cached);
+                }
+            }
+            return getJson("otp.php", {}, { "otp": atob("MTExMTEx") }).then(function (json) {
+                var token = json && json.usertoken ? String(json.usertoken).trim() : "";
+                if (json && json.status === "ok" && token) {
+                    cacheSet(atob("bmV3dHZfdXNlcnRva2Vu"), token);
+                    return token;
+                }
+                throw new Error((json && json.error_msg) ? String(json.error_msg) : "Failed to obtain usertoken");
             });
+        }
+
+        function one(force) {
+            return throttlePlayer().then(function () {
+                return token(force).then(function (t) {
+                    return getJson("player.php", { id: media.id }, { "ott": media.ott, "usertoken": t });
+                });
+            });
+        }
+
+        one(false).then(function (first) {
+            if (settled(first) && linkMatchesId(first.video_link, media.id)) return first;
+            return one(true).then(function (fresh) {
+                if (settled(fresh)) return fresh;
+                if (settled(first)) return first;
+                throw new Error(failMessage(first, fresh));
+            });
+        }).then(function (json) {
+            if (abuseText(json)) throw new Error(ABUSE_MSG);
+            if (!usable(json)) throw new Error("no valid usertoken - OTP login required");
+            var referer = json.referer ? String(json.referer).trim() : "";
+            cb({
+                success: true,
+                data: [{
+                    url: String(json.video_link).trim(),
+                    quality: "Auto",
+                    name: isPersonal ? "NetMirror Personal (TV)" : "NetMirror Personal (Public)",
+                    type: "hls",
+                    headers: { "Referer": referer || STREAM_REFERER },
+                    subtitles: []
+                }]
+            });
+            done(true, "");
+        }).catch(function (e) {
+            done(false, String(e && (e.message || e)));
+        });
     }
 
     function loadStreams(url, cb) {
@@ -332,14 +406,38 @@
             cb({ success: false, errorCode: "STREAM_ERROR", message: "Invalid or missing media id: " + String(url) });
             return;
         }
-        if (webEnabled()) {
-            webFlow(media, cb).then(function (handled) {
-                if (handled) return;
-                startNewTv(media, cb);
+        var runners = [];
+        if (laneOn("public")) {
+            runners.push(function (done) { newTvRunner(media, cb, false, done); });
+        }
+        if (laneOn("tv") && customToken()) {
+            runners.push(function (done) { newTvRunner(media, cb, true, done); });
+        }
+        if (laneOn("web") && webEnabled()) {
+            runners.push(function (done) {
+                webFlow(media, cb, "NetMirror Personal (Web)").then(function (ok) {
+                    done(ok === true, ok ? "" : "web session failed");
+                }, function () {
+                    done(false, "web session error");
+                });
             });
+        }
+        if (!runners.length) {
+            cb({ success: false, errorCode: "STREAM_ERROR", message: "All playback lanes are disabled or unconfigured - enable one in NetMirror Personal settings" });
             return;
         }
-        startNewTv(media, cb);
+        var errors = [];
+        (function next(i) {
+            runners[i](function (ok, msg) {
+                if (ok) return;
+                errors.push(msg);
+                if (i + 1 < runners.length) {
+                    next(i + 1);
+                    return;
+                }
+                cb({ success: false, errorCode: "STREAM_ERROR", message: "All lanes failed: " + errors.join(" | ") });
+            });
+        })(0);
     }
 
     g.loadStreams = loadStreams;

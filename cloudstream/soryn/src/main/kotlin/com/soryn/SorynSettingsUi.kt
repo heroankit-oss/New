@@ -109,16 +109,25 @@ object SorynSettingsUi {
 
         val dirtyChip = text(ctx, "●  Unsaved changes", 13f, WARN, bold = true).apply { visibility = View.GONE }
         val subtitle = text(ctx, "NetMirror Personal catalogs", 14f, C.TEXT_DIM)
-        val tokenSub = text(
-            ctx,
-            if (SorynSettings.personalToken.isBlank()) "Not set - using shared guest access" else "Saved - using your personal token",
-            13f, C.TEXT_DIM
-        )
-        val webSub = text(
+        fun personalTokenSub(): String {
+            val tok = SorynSettings.personalToken
+            if (tok.isBlank()) return "Not set - using shared guest access"
+            val secs = tok.split("::").getOrNull(2)?.trim()?.toLongOrNull() ?: 0
+            if (secs > 0) {
+                val df = java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.US)
+                return "Saved - expires " + df.format(java.util.Date(secs * 1000))
+            }
+            return "Saved - using your personal token"
+        }
+
+        val tokenSub = text(ctx, personalTokenSub(), 13f, C.TEXT_DIM)
+        val webCookieSub = text(
             ctx,
             if (SorynSettings.webCookie.isBlank()) "Not set - using NewTV API" else "Saved - ${SorynSettings.webDomain}",
             13f, C.TEXT_DIM
         )
+        val webDomainSub = text(ctx, SorynSettings.webDomain, 13f, C.TEXT_DIM)
+        val webUaSub = text(ctx, if (SorynSettings.webUa.isBlank()) "Default (Chrome mobile)" else "Custom - " + SorynSettings.webUa.take(28), 13f, C.TEXT_DIM)
 
         fun restartState() = listOf(
             catalogToggles.joinToString("") { if (it.second.checked) "1" else "0" },
@@ -173,7 +182,7 @@ object SorynSettingsUi {
                 onConfirm = {
                     val v = et.text.toString().trim()
                     SorynSettings.webCookie = v
-                    webSub.text = if (v.isBlank()) "Not set - using NewTV API" else "Saved - ${SorynSettings.webDomain}"
+                    webCookieSub.text = if (v.isBlank()) "Not set - using NewTV API" else "Saved - ${SorynSettings.webDomain}"
                     toast(ctx, if (v.isBlank()) "Web session cleared" else "Web session saved - applies immediately")
                 }) {
                 LinearLayout(ctx).apply {
@@ -207,7 +216,7 @@ object SorynSettingsUi {
                     val v = et.text.toString().trim().removePrefix("https://").removePrefix("http://").trimEnd('/')
                     if (v.isNotBlank()) {
                         SorynSettings.webDomain = v
-                        webSub.text = if (SorynSettings.webCookie.isBlank()) "Not set - using NewTV API" else "Saved - $v"
+                        webDomainSub.text = v
                         toast(ctx, "Web domain saved")
                     }
                 }) {
@@ -215,6 +224,39 @@ object SorynSettingsUi {
                     orientation = LinearLayout.VERTICAL
                     addView(fieldCard(ctx, et))
                     addView(text(ctx, "Site ka current domain (bina https://). Domain badle to yahaan naya likh do.", 13f, C.TEXT_DIM).apply {
+                        setLineSpacing(0f, 1.25f)
+                        setPadding(dp(ctx, Sp.S), dp(ctx, Sp.M), dp(ctx, Sp.S), 0)
+                    })
+                }
+            }
+        }
+
+        fun editWebUa() {
+            val et = EditText(ctx).apply {
+                typeface = Fonts.regular
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                hint = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 ..."
+                setText(SorynSettings.webUa)
+                setSelection(text.length)
+                textSize = 13f
+                setTextColor(C.TEXT)
+                setHintTextColor(C.TEXT_FAINT)
+                background = null
+                setSingleLine(false)
+                noFullscreenIme()
+                setPadding(0, dp(ctx, 4), 0, dp(ctx, 4))
+            }
+            modalSheet(ctx, "Web user-agent",
+                onConfirm = {
+                    val v = et.text.toString().trim()
+                    SorynSettings.webUa = v
+                    webUaSub.text = if (v.isBlank()) "Default (Chrome mobile)" else "Custom - " + v.take(28)
+                    toast(ctx, if (v.isBlank()) "Web user-agent reset to default" else "Web user-agent saved")
+                }) {
+                LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(fieldCard(ctx, et))
+                    addView(text(ctx, "Advanced. Cloudflare ka cf_clearance usi browser se bandha hota hai jisme login hua tha - agar 403/challenge aata hai to apne browser ka User-Agent yahan paste karo (Kiwi me whatsmyua.onl kholo). Khali = default Chrome mobile UA.", 13f, C.TEXT_DIM).apply {
                         setLineSpacing(0f, 1.25f)
                         setPadding(dp(ctx, Sp.S), dp(ctx, Sp.M), dp(ctx, Sp.S), 0)
                     })
@@ -241,7 +283,7 @@ object SorynSettingsUi {
                 onConfirm = {
                     val v = et.text.toString().trim()
                     SorynSettings.personalToken = v
-                    tokenSub.text = if (v.isBlank()) "Not set - using shared guest access" else "Saved - using your personal token"
+                    tokenSub.text = personalTokenSub()
                     toast(ctx, if (v.isBlank()) "Personal token cleared" else "Personal token saved - applies immediately")
                 }) {
                 LinearLayout(ctx).apply {
@@ -275,13 +317,31 @@ object SorynSettingsUi {
             lp(ctx, top = 0)
         )
         catList.addView(
-            menuCard(ctx, IconView.Kind.PLUG, C.ICON, "Web session cookies", webSub) { editWebCookie() },
+            menuCard(ctx, IconView.Kind.PLUG, C.ICON, "Web session cookies", webCookieSub) { editWebCookie() },
             lp(ctx, top = Sp.GAP)
         )
         catList.addView(
-            menuCard(ctx, IconView.Kind.BOLT, C.ICON, "Web domain", webSub) { editWebDomain() },
+            menuCard(ctx, IconView.Kind.BOLT, C.ICON, "Web domain", webDomainSub) { editWebDomain() },
             lp(ctx, top = 0)
         )
+        catList.addView(
+            menuCard(ctx, IconView.Kind.LIST, C.ICON, "Web user-agent", webUaSub) { editWebUa() },
+            lp(ctx, top = 0)
+        )
+        catList.addView(sectionLabel(ctx, "Playback lanes"))
+        fun laneCard(id: String, title: String, sub: String) {
+            val t = ToggleView(ctx).apply {
+                setChecked(SorynSettings.laneEnabled(id), false)
+                onChange = { on ->
+                    SorynSettings.setLaneEnabled(id, on)
+                    toast(ctx, if (on) "$title on" else "$title off")
+                }
+            }
+            catList.addView(toggleCard(ctx, title, sub, t), lp(ctx, top = 0))
+        }
+        laneCard("public", "Public lane (guest OTP)", "Shared OTP 111111 lane - same for everyone")
+        laneCard("tv", "TV lane (personal token)", if (SorynSettings.personalToken.isBlank()) "No personal token set" else "Personal token is set")
+        laneCard("web", "Web lane (web session)", if (SorynSettings.webCookie.isBlank()) "No cookies set - domain ${SorynSettings.webDomain}" else "Cookies set - domain ${SorynSettings.webDomain}")
         catList.addView(resetButton {
             catalogToggles.forEach { it.second.setChecked(true, false) }
             shortToggle.setChecked(true, false)

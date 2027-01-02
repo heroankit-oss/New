@@ -20,6 +20,25 @@ class SorynPlugin : Plugin() {
         val enabled = all.filter { SorynSettings.catalogEnabled(it.id) }.ifEmpty { all }
         enabled.forEach { registerMainAPI(SorynProvider(it)) }
 
-        openSettings = { ctx -> SorynSettingsUi.show(ctx) }
+        openSettings = { ctx -> openOnMain(ctx) }
+    }
+
+    private fun openOnMain(ctx: Context) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val run = Runnable {
+            try {
+                SorynSettingsUi.show(ctx)
+            } catch (t: Throwable) {
+                try {
+                    android.widget.Toast.makeText(
+                        ctx.applicationContext,
+                        "Settings error: " + (t.message ?: t.javaClass.simpleName),
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        if (android.os.Looper.myLooper() == main.looper) run.run() else main.post(run)
     }
 }
