@@ -57,7 +57,7 @@ object SorynWebSession {
         val resp = runCatching {
             app.get(url, headers = xhrHeaders + mapOf("Referer" to referer), interceptor = killer)
         }.getOrNull() ?: return null
-        if (resp.statusCode == 403 || resp.statusCode == 503) throw IllegalStateException(CF_MSG)
+        if (resp.code == 403 || resp.code == 503) throw IllegalStateException(CF_MSG)
         val text = resp.text.trim()
         if (text.isEmpty()) return null
         val parsed = parsePlaylist(text, base) ?: return null
@@ -66,7 +66,7 @@ object SorynWebSession {
 
     private suspend fun fetchToken(base: String, id: String, xhrHeaders: Map<String, String>): String? {
         val post = runCatching {
-            app.post("$base/play.php", data = mapOf("id" to id), headers = xhrHeaders, interceptor = killer).text.trim()
+            app.post("$base/play.php", data = mapOf("id" to id), headers = xhrHeaders).text.trim()
         }.getOrNull().orEmpty()
         extractToken(post)?.let { return it }
         val get = runCatching {
