@@ -59,23 +59,6 @@
         try { return String((runtimeManifest && runtimeManifest.personalToken) || "").trim(); } catch (e) { return ""; }
     }
 
-    function getUserToken(force) {
-        var custom = customToken();
-        if (custom) return Promise.resolve(custom);
-        if (!force) {
-            var cached = cacheGet(atob("bmV3dHZfdXNlcnRva2Vu"), TOKEN_TTL);
-            if (cached) return Promise.resolve(cached);
-        }
-        return getJson("otp.php", {}, { "otp": atob("MTExMTEx") }).then(function (json) {
-            var token = json && json.usertoken ? String(json.usertoken).trim() : "";
-            if (json && json.status === "ok" && token) {
-                cacheSet(atob("bmV3dHZfdXNlcnRva2Vu"), token);
-                return token;
-            }
-            throw new Error((json && json.error_msg) ? String(json.error_msg) : "Failed to obtain usertoken");
-        });
-    }
-
     var PLAYER_GAP = 1000;
     var lastPlayerAt = null;
     var ABUSE_MSG = "NetMirror rate limited (abuse warning) - wait a few minutes and try again";
@@ -273,11 +256,18 @@
     }
 
     function startNewTv(media, cb) {
-        function resolve(force) {
-            return throttlePlayer().then(function () {
-                return getUserToken(force).then(function (token) {
-                    return getJson("player.php", { id: media.id }, { "ott": media.ott, "usertoken": token });
-                });
+        function guestToken(force) {
+            if (!force) {
+                var cached = cacheGet(atob("bmV3dHZfdXNlcnRva2Vu"), TOKEN_TTL);
+                if (cached) return Promise.resolve(cached);
+            }
+            return getJson("otp.php", {}, { "otp": atob("MTExMTEx") }).then(function (json) {
+                var token = json && json.usertoken ? String(json.usertoken).trim() : "";
+                if (json && json.status === "ok" && token) {
+                    cacheSet(atob("bmV3dHZfdXNlcnRva2Vu"), token);
+                    return token;
+                }
+                throw new Error((json && json.error_msg) ? String(json.error_msg) : "Failed to obtain usertoken");
             });
         }
 
@@ -289,30 +279,52 @@
             return usable(json) && !abuseText(json);
         }
 
-        function failMessage(first, fresh) {
+        function failMessage(first, fresh, isPersonal) {
             if (usable(first) || usable(fresh)) return ABUSE_MSG;
-            if (customToken() && ((first && first.status === "otp") || (fresh && fresh.status === "otp")))
-                return "Personal token expired or invalid - update it in NetMirror Personal settings";
+            if (isPersonal) return "Personal token expired or invalid - update it in NetMirror Personal settings";
             return "no valid usertoken - OTP login required";
         }
 
-        resolve(false)
-            .then(function (first) {
-                if (settled(first) && linkMatchesId(first.video_link, media.id)) return first;
-                return resolve(true).then(function (fresh) {
-                    if (settled(fresh)) return fresh;
-                    if (settled(first)) return first;
-                    throw new Error(failMessage(first, fresh));
+        function playerCall(token) {
+            return throttlePlayer().then(function () {
+                return getJson("player.php", { id: media.id }, { "ott": media.ott, "usertoken": token });
+            });
+        }
+
+        function runLane(isPersonal) {
+            function one(force) {
+                var t = isPersonal ? Promise.resolve(custom) : guestToken(force);
+                return t.then(function (token) {
+                    return playerCall(token).then(function (json) {
+                        return { json: json, personal: isPersonal };
+                    });
                 });
-            })
-            .then(function (json) {
-                if (abuseText(json)) throw new Error(ABUSE_MSG);
-                if (!usable(json)) throw new Error("no valid usertoken - OTP login required");
-                var referer = json.referer ? String(json.referer).trim() : "";
+            }
+            return one(false).then(function (first) {
+                if (settled(first.json) && linkMatchesId(first.json.video_link, media.id)) return first;
+                return one(true).then(function (fresh) {
+                    if (settled(fresh.json)) return fresh;
+                    if (settled(first.json)) return first;
+                    throw new Error(failMessage(first.json, fresh.json, isPersonal));
+                });
+            });
+        }
+
+        var custom = customToken();
+        var lanes = [];
+        if (custom) lanes.push(true);
+        lanes.push(false);
+        var personalError = null;
+
+        function runLanes(i) {
+            runLane(lanes[i]).then(function (r) {
+                if (abuseText(r.json)) throw new Error(ABUSE_MSG);
+                if (!usable(r.json)) throw new Error("no valid usertoken - OTP login required");
+                var referer = r.json.referer ? String(r.json.referer).trim() : "";
                 cb({
                     success: true,
                     data: [{
-                        url: String(json.video_link).trim(),
+                        url: String(r.json.video_link).trim(),
                         quality: "Auto",
                         name: "NetMirror Personal",
                         type: "hls",
@@ -320,10 +332,19 @@
                         subtitles: []
                     }]
                 });
-            })
-            .catch(function (e) {
-                cb({ success: false, errorCode: "STREAM_ERROR", message: String(e && (e.stack || e.message) || e) });
+            }).catch(function (e) {
+                var msg = String(e && (e.message || e));
+                if (lanes[i] && !personalError) personalError = msg;
+                if (i + 1 < lanes.length) {
+                    runLanes(i + 1);
+                    return;
+                }
+                if (personalError) msg = "Personal token failed - fell back to guest: " + msg;
+                cb({ success: false, errorCode: "STREAM_ERROR", message: msg });
             });
+        }
+
+        runLanes(0);
     }
 
     function loadStreams(url, cb) {

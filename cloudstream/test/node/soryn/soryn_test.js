@@ -34,7 +34,11 @@ function respond(url, headers, state, method) {
     if (state.web403) return { status: 403, body: '' };
     return { status: 200, body: JSON.stringify({ sources: [{ file: '/hls/abc/111.m3u8', label: '1080p' }, { file: '//cdn.example/sub.m3u8', label: 'Low HD' }], tracks: [{ kind: 'captions', label: 'English', file: '/subs/en.vtt' }] }) };
   }
-  if (/otp\.php/.test(url)) return { status: 200, body: JSON.stringify(headers.otp === '111111' ? { status: 'ok', usertoken: TOKEN } : { status: 'error', error_msg: 'bad' }) };
+  if (/otp\.php/.test(url)) {
+    state.otp = (state.otp || 0) + 1;
+    if (state.guestFail) return { status: 200, body: JSON.stringify({ status: 'error', error_msg: 'no guest tokens' }) };
+    return { status: 200, body: JSON.stringify(headers.otp === '111111' ? { status: 'ok', usertoken: TOKEN } : { status: 'error', error_msg: 'bad' }) };
+  }
   if (/main\.php/.test(url)) return { status: 200, body: JSON.stringify(HOME) };
   if (/search\.php/.test(url)) return { status: 200, body: JSON.stringify(q('s') === 'none' ? { imgcdn: TPL, searchResult: 'No Result Found!' } : { imgcdn: TPL, searchResult: [{ id: '777', t: 'Found' }] }) };
   if (/post\.php/.test(url)) {
@@ -167,9 +171,14 @@ function run(file, variant, fn, arg, cache, state, manifestExtra) {
   assert(r.result.res.success && /hls\/nf\/111\.m3u8/.test(r.result.res.data[0].url), 'personal token flow works: ' + JSON.stringify(r.result));
   assert(!r.calls.some(u => /otp\.php/.test(u)), 'personal token skips OTP');
 
-  state = { player: 0 };
+  state = { player: 0, otp: 0 };
   r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { personalToken: 'expired::token::111::ni' });
-  assert(r.result.res.success === false && /Personal token/.test(r.result.res.message || ''), 'expired personal token message: ' + JSON.stringify(r.result.res));
+  assert(r.result.res.success && /hls\/nf\/111\.m3u8/.test(r.result.res.data[0].url), 'expired personal token falls back to guest: ' + JSON.stringify(r.result.res));
+  assert(state.otp === 1, 'guest OTP fetched after personal failed');
+
+  state = { player: 0, guestFail: true };
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { personalToken: 'expired::token::111::ni' });
+  assert(r.result.res.success === false && /Personal token failed - fell back to guest/.test(r.result.res.message || ''), 'both lanes fail message: ' + JSON.stringify(r.result.res));
 
   state = { player: 0, web: true };
   r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { webDomain: 'net90.cc', webCookie: 'user_token=abc; web_sess=1' });
@@ -187,6 +196,11 @@ function run(file, variant, fn, arg, cache, state, manifestExtra) {
   r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { webDomain: 'net90.cc', webCookie: 'user_token=abc' });
   assert(r.result.res.success && /hls\/nf\/111\.m3u8/.test(r.result.res.data[0].url), 'web 403 falls back to NewTV: ' + JSON.stringify(r.result.res));
   assert(state.player === 1, 'fallback used NewTV player once');
+
+  state = { player: 0, otp: 0, web: true, web403: true, customToken: 'mytoken::personal::1790701931::ni' };
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { webDomain: 'net90.cc', webCookie: 'user_token=abc', personalToken: 'mytoken::personal::1790701931::ni' });
+  assert(r.result.res.success && /hls\/nf\/111\.m3u8/.test(r.result.res.data[0].url), 'web fail falls back to personal token: ' + JSON.stringify(r.result.res));
+  assert(state.otp === 0, 'guest OTP not needed when personal works');
 
   r = await run('catalog.js', nf, 'titles', JSON.stringify(['111', '333']));
   assert(r.result.res.success && r.result.res.data['111'] === 'Movie X' && r.result.res.data['333'] === 'Third', 'titles: ' + JSON.stringify(r.result));
