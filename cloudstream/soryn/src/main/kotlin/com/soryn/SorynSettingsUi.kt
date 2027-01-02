@@ -94,6 +94,10 @@ object SorynSettingsUi {
     }
 
     fun show(ctx: Context) {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post { show(ctx) }
+            return
+        }
         val variants = SorynEngine.variants()
         val dialog = SettingsDialog(ctx)
         val wide = isWideLayout(ctx)
