@@ -26,6 +26,7 @@ Ek hi plugin, teen catalogs (NetMirror app ke teen sections):
 - **v20 lane toggles:** Settings → Playback lanes me teeno lanes (Public guest / TV personal / Web session) ki alag-alag on/off toggles - kisi bhi lane ko disable karke baaki ka test kar sakte ho. Order: Public → TV → Web. Player me ab source naam se dikhta hai kaun si lane chali ("NetMirror Personal (Public/TV/Web)").
 - **v21 web setup easy:** Cookie-Editor ka JSON export seedha paste kar sakte ho (extension khud header line bana lega). Naya "Web user-agent" card - Cloudflare cf_clearance browser se bandha hota hai, 403 aaye to apne browser ka UA paste karo.
 - **v22 web lane fix (critical):** Web lane ke URLs me https:// scheme miss tha (v15 se) - is wajah se web lane kabhi chali hi nahi thi. Ab https:// automatic hai, aur agar domain www ke bina bhi dala ho to site www par ho to extension khud www variant try karta hai (working host 14 din yaad rehta hai).
+- **v23 playback fix:** Player ke HLS requests me ab bhi web cookies + user-agent + referer jaate hain (3002 manifest error ka fix). Pre-flight check: extension pehle m3u8 verify karta hai - CF block kare to link dene se pehle hi next lane par fallback (dead player ki jagah video chalegi).
 - Extension ki settings me: catalogs on/off, short names (`Netflix` / `Prime Video` / `Disney+ Hotstar`), home rows hide/reorder, poster labels.
 
 ## Apni repo host karke install karo (recommended)

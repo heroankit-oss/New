@@ -250,7 +250,11 @@
                             name: laneName || "NetMirror Personal (Web)",
                             title: String((s && s.label) || "").trim() || undefined,
                             type: /\.mpd/i.test(file) ? "dash" : /\.mp4/i.test(file) ? "mp4" : "hls",
-                            headers: { "Referer": base + "/home" },
+                            headers: {
+                                "Referer": base + "/home",
+                                "Cookie": webCookieLine(),
+                                "User-Agent": webUa()
+                            },
                             subtitles: []
                         });
                     }
@@ -265,16 +269,27 @@
                         var su = f.indexOf("http") === 0 ? f : f.indexOf("//") === 0 ? "https:" + f : "https://subscdn.top" + f;
                         subs.push({ name: String((t && t.label) || (t && t.name) || "Subtitles"), url: su, headers: {} });
                     }
-                    cacheSet(WEB_BASE_KEY, base);
-                    cb({
-                        success: true,
-                        data: out.map(function (s) {
-                            s.subtitles = subs;
-                            return s;
-                        }),
-                        cache: {}
-                    });
-                    return true;
+                    function emit() {
+                        cacheSet(WEB_BASE_KEY, base);
+                        cb({
+                            success: true,
+                            data: out.map(function (s) {
+                                s.subtitles = subs;
+                                return s;
+                            }),
+                            cache: {}
+                        });
+                        return true;
+                    }
+                    var first = out[0];
+                    if (first.type === "hls") {
+                        return webRaw(first.url, "GET", null, base).then(function (pf) {
+                            var body = String(pf.text || "");
+                            if (pf.status !== 200 || body.indexOf("#EXTM3") === -1) return false;
+                            return emit();
+                        }, function () { return false; });
+                    }
+                    return Promise.resolve(emit());
                 }, function () { return false; });
             });
     }

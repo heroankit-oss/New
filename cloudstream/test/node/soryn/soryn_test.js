@@ -35,6 +35,10 @@ function respond(url, headers, state, method) {
     if (state.webWwwOnly && url.indexOf('//www.') === -1) return { status: 403, body: '' };
     return { status: 200, body: JSON.stringify({ sources: [{ file: '/hls/abc/111.m3u8', label: '1080p' }, { file: '//cdn.example/sub.m3u8', label: 'Low HD' }], tracks: [{ kind: 'captions', label: 'English', file: '/subs/en.vtt' }] }) };
   }
+  if (/\.m3u8/i.test(url)) {
+    if (!state.web) return { status: 200, body: '#EXTM3U' };
+    return { status: 200, body: state.m3u8Html ? '<html>cf challenge</html>' : '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\nseg1.ts' };
+  }
   if (/otp\.php/.test(url)) {
     state.otp = (state.otp || 0) + 1;
     if (state.guestFail) return { status: 200, body: JSON.stringify({ status: 'error', error_msg: 'no guest tokens' }) };
@@ -199,10 +203,26 @@ function run(file, variant, fn, arg, cache, state, manifestExtra) {
   assert(r.result.res.data[0].name === 'NetMirror Personal (Web)', 'web lane tag: ' + r.result.res.data[0].name);
   assert(String(state.lastWebHeaders.cookie) === 'user_token=abc; cf_clearance=xyz', 'cookie-editor JSON export converted: ' + state.lastWebHeaders.cookie);
   assert(state.lastWebHeaders['user-agent'] === 'KiwiUA/1.0', 'custom web UA sent: ' + state.lastWebHeaders['user-agent']);
+
+  state = { player: 0, otp: 0, web: true, m3u8Html: true };
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { webDomain: 'net11.cc', webCookie: 'user_token=abc' });
+  assert(r.result.res.success && /hls\/nf\/111\.m3u8/.test(r.result.res.data[0].url), 'blocked m3u8 preflight falls back to public lane: ' + JSON.stringify(r.result.res));
+  assert(state.player === 1, 'preflight failure used public player once');
+
+  state = { player: 0, web: true };
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { webDomain: 'net90.cc', webCookie: JSON.stringify([{ name: 'user_token', value: 'abc' }, { name: 'cf_clearance', value: 'xyz' }]), webUa: 'KiwiUA/1.0', lanes: { public: false, tv: false } });
+  assert(r.result.res.success, 'web session flow works: ' + JSON.stringify(r.result.res));
   assert(state.player === 0, 'web flow skips NewTV player');
   const ws = r.result.res.data[0];
+  assert(r.result.res.data[0].name === 'NetMirror Personal (Web)', 'web lane tag: ' + r.result.res.data[0].name);
   assert(/net90\.cc\/hls\/abc\/111\.m3u8/.test(ws.url), 'web stream url: ' + ws.url);
   assert(ws.quality === '1080p', 'web quality from label: ' + ws.quality);
+  assert(ws.subtitles.length === 1 && /subscdn\.top\/subs\/en\.vtt/.test(ws.subtitles[0].url), 'web subtitles: ' + JSON.stringify(ws.subtitles));
+  assert(r.calls.some(u => /\/play\.php/.test(u)), 'play.php called');
+  assert(r.calls.some(u => /\/playlist\.php\?id=111&.*h=webtoken/.test(u)), 'playlist called with h token: ' + JSON.stringify(r.calls));
+  assert(String((state.lastWebHeaders || {}).cookie || '').includes('user_token=abc'), 'cookies sent on playlist call');
+  assert(String(ws.headers.Cookie || '').indexOf('user_token=abc') !== -1, 'cookies attached to link for player: ' + JSON.stringify(ws.headers));
+  assert(ws.headers['User-Agent'] === 'KiwiUA/1.0', 'UA attached to link for player');
   assert(ws.subtitles.length === 1 && /subscdn\.top\/subs\/en\.vtt/.test(ws.subtitles[0].url), 'web subtitles: ' + JSON.stringify(ws.subtitles));
   assert(r.calls.some(u => /\/play\.php/.test(u)), 'play.php called');
   assert(r.calls.some(u => /\/playlist\.php\?id=111&.*h=webtoken/.test(u)), 'playlist called with h token: ' + JSON.stringify(r.calls));
