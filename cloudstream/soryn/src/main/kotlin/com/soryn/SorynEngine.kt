@@ -80,6 +80,7 @@ object SorynEngine {
         SorynSettings.personalToken.takeIf { it.isNotBlank() }?.let { manifest.put("personalToken", it) }
         SorynSettings.webDomain.takeIf { it.isNotBlank() }?.let { manifest.put("webDomain", it) }
         SorynSettings.webCookie.takeIf { it.isNotBlank() }?.let { manifest.put("webCookie", it) }
+        SorynSettings.webUa.takeIf { it.isNotBlank() }?.let { manifest.put("webUa", it) }
         manifest.put(
             "lanes",
             JSONObject()

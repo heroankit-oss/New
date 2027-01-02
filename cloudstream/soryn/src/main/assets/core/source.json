@@ -1,7 +1,7 @@
 {
   "id": "netmirror_personal",
   "name": "NetMirror Personal",
-  "version": 20,
+  "version": 21,
   "description": "NetMirror Personal catalog + HLS streams",
   "lang": "en",
   "types": ["movie", "series"],

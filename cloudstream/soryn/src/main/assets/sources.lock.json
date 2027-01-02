@@ -1,8 +1,8 @@
 {
   "files": {
     "core/catalog.js": "a1eb57e6ee06b5acf8e8861de1027367b780773bc46d424fcfe5b806f15ccd20",
-    "core/source.json": "634a3fc22b1f3fddff3673d0015bc8e857a11d72b1b336437b5bf044164a9cea",
-    "core/stream.js": "3c622b7f5e669e6ee81dccd068f500a0a0ea6142ad6b0fbb97a56526db4db843",
+    "core/source.json": "6367d240bddf50742de5048247b79f65ba6ef5c7f2c428415c649eb49273b925",
+    "core/stream.js": "3cc851521bc062f062143dc44090ae7b3246bbe86946463fdfcb5a929a1daffc",
     "shim/contract-soryn.js": "12b20a81ae1fe1ae9db013b7193523e60232b2f540b9c1ed5040788118445903",
     "shim/shim-common.js": "ae1a544820d6768a9f1e8be2ad0ababb717e4769ead11af2742c9a5d7f9ad3ef"
   },

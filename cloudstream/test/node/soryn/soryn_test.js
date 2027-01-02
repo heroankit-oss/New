@@ -193,9 +193,11 @@ function run(file, variant, fn, arg, cache, state, manifestExtra) {
   assert(r.result.res.success === false && /All lanes failed/.test(r.result.res.message || '') && /Personal token expired/.test(r.result.res.message || ''), 'both lanes fail message: ' + JSON.stringify(r.result.res));
 
   state = { player: 0, web: true };
-  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { webDomain: 'net90.cc', webCookie: 'user_token=abc; web_sess=1', lanes: { public: false, tv: false } });
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { webDomain: 'net90.cc', webCookie: JSON.stringify([{ name: 'user_token', value: 'abc' }, { name: 'cf_clearance', value: 'xyz' }]), webUa: 'KiwiUA/1.0', lanes: { public: false, tv: false } });
   assert(r.result.res.success, 'web session flow works: ' + JSON.stringify(r.result.res));
   assert(r.result.res.data[0].name === 'NetMirror Personal (Web)', 'web lane tag: ' + r.result.res.data[0].name);
+  assert(String(state.lastWebHeaders.cookie) === 'user_token=abc; cf_clearance=xyz', 'cookie-editor JSON export converted: ' + state.lastWebHeaders.cookie);
+  assert(state.lastWebHeaders['user-agent'] === 'KiwiUA/1.0', 'custom web UA sent: ' + state.lastWebHeaders['user-agent']);
   assert(state.player === 0, 'web flow skips NewTV player');
   const ws = r.result.res.data[0];
   assert(/net90\.cc\/hls\/abc\/111\.m3u8/.test(ws.url), 'web stream url: ' + ws.url);

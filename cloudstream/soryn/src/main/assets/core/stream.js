@@ -131,14 +131,31 @@
         return !l || typeof l !== "object" || l[name] !== false;
     }
 
+    function webCookieLine() {
+        var raw = String(runtimeManifest.webCookie || "").trim();
+        if (raw.charAt(0) === "[") {
+            try {
+                var arr = JSON.parse(raw);
+                return arr.map(function (c) { return String(c.name) + "=" + String(c.value); }).join("; ");
+            } catch (e) {
+                return raw;
+            }
+        }
+        return raw.replace(/\r?\n/g, " ");
+    }
+
+    function webUa() {
+        return String(runtimeManifest.webUa || "").trim() || WEB_UA;
+    }
+
     function webHeaders(base) {
         return {
             "accept": "application/json, text/javascript, */*; q=0.01",
             "accept-language": "en-IN,en-US;q=0.9,en;q=0.8",
             "x-requested-with": "XMLHttpRequest",
-            "user-agent": WEB_UA,
+            "user-agent": webUa(),
             "referer": base + "/home",
-            "cookie": String(runtimeManifest.webCookie || "")
+            "cookie": webCookieLine()
         };
     }
 

@@ -34,6 +34,10 @@ object SorynSettings {
         get() = prefs?.getString("web_domain", null)?.trim()?.takeIf { it.isNotBlank() } ?: "net90.cc"
         set(v) { prefs?.edit()?.putString("web_domain", v.trim())?.commit() }
 
+    var webUa: String
+        get() = prefs?.getString("web_ua", null)?.trim().orEmpty()
+        set(v) { prefs?.edit()?.putString("web_ua", v.trim())?.commit() }
+
     fun laneEnabled(id: String): Boolean = prefs?.getBoolean("lane_$id", true) ?: true
 
     fun setLaneEnabled(id: String, on: Boolean) {

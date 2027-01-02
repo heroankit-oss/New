@@ -120,6 +120,7 @@ object SorynSettingsUi {
             13f, C.TEXT_DIM
         )
         val webDomainSub = text(ctx, SorynSettings.webDomain, 13f, C.TEXT_DIM)
+        val webUaSub = text(ctx, if (SorynSettings.webUa.isBlank()) "Default (Chrome mobile)" else "Custom - " + SorynSettings.webUa.take(28), 13f, C.TEXT_DIM)
 
         fun restartState() = listOf(
             catalogToggles.joinToString("") { if (it.second.checked) "1" else "0" },
@@ -223,6 +224,39 @@ object SorynSettingsUi {
             }
         }
 
+        fun editWebUa() {
+            val et = EditText(ctx).apply {
+                typeface = Fonts.regular
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                hint = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 ..."
+                setText(SorynSettings.webUa)
+                setSelection(text.length)
+                textSize = 13f
+                setTextColor(C.TEXT)
+                setHintTextColor(C.TEXT_FAINT)
+                background = null
+                setSingleLine(false)
+                noFullscreenIme()
+                setPadding(0, dp(ctx, 4), 0, dp(ctx, 4))
+            }
+            modalSheet(ctx, "Web user-agent",
+                onConfirm = {
+                    val v = et.text.toString().trim()
+                    SorynSettings.webUa = v
+                    webUaSub.text = if (v.isBlank()) "Default (Chrome mobile)" else "Custom - " + v.take(28)
+                    toast(ctx, if (v.isBlank()) "Web user-agent reset to default" else "Web user-agent saved")
+                }) {
+                LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(fieldCard(ctx, et))
+                    addView(text(ctx, "Advanced. Cloudflare ka cf_clearance usi browser se bandha hota hai jisme login hua tha - agar 403/challenge aata hai to apne browser ka User-Agent yahan paste karo (Kiwi me whatsmyua.onl kholo). Khali = default Chrome mobile UA.", 13f, C.TEXT_DIM).apply {
+                        setLineSpacing(0f, 1.25f)
+                        setPadding(dp(ctx, Sp.S), dp(ctx, Sp.M), dp(ctx, Sp.S), 0)
+                    })
+                }
+            }
+        }
+
         fun editPersonalToken() {
             val et = EditText(ctx).apply {
                 typeface = Fonts.regular
@@ -281,6 +315,10 @@ object SorynSettingsUi {
         )
         catList.addView(
             menuCard(ctx, IconView.Kind.BOLT, C.ICON, "Web domain", webDomainSub) { editWebDomain() },
+            lp(ctx, top = 0)
+        )
+        catList.addView(
+            menuCard(ctx, IconView.Kind.LIST, C.ICON, "Web user-agent", webUaSub) { editWebUa() },
             lp(ctx, top = 0)
         )
         catList.addView(sectionLabel(ctx, "Playback lanes"))
