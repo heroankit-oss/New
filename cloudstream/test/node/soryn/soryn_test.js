@@ -32,6 +32,7 @@ function respond(url, headers, state, method) {
     if (!state.web) return { status: 404, body: '{}' };
     state.lastWebHeaders = headers;
     if (state.web403) return { status: 403, body: '' };
+    if (state.webWwwOnly && url.indexOf('//www.') === -1) return { status: 403, body: '' };
     return { status: 200, body: JSON.stringify({ sources: [{ file: '/hls/abc/111.m3u8', label: '1080p' }, { file: '//cdn.example/sub.m3u8', label: 'Low HD' }], tracks: [{ kind: 'captions', label: 'English', file: '/subs/en.vtt' }] }) };
   }
   if (/otp\.php/.test(url)) {
@@ -221,6 +222,10 @@ function run(file, variant, fn, arg, cache, state, manifestExtra) {
   state = { player: 0, web: true, web403: true };
   r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { webDomain: 'net90.cc', webCookie: 'user_token=abc', lanes: { public: false, tv: false } });
   assert(r.result.res.success === false && /All lanes failed/.test(r.result.res.message || ''), 'web-only lane failure surfaces: ' + JSON.stringify(r.result.res));
+
+  state = { player: 0, otp: 0, web: true, webWwwOnly: true };
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { webDomain: 'net11.cc', webCookie: 'user_token=abc', lanes: { public: false, tv: false } });
+  assert(r.result.cache && r.result.cache.web_base && r.result.cache.web_base.v === 'https://www.net11.cc', 'working base remembered: ' + JSON.stringify(r.result.cache));
 
   r = await run('catalog.js', nf, 'titles', JSON.stringify(['111', '333']));
   assert(r.result.res.success && r.result.res.data['111'] === 'Movie X' && r.result.res.data['333'] === 'Third', 'titles: ' + JSON.stringify(r.result));

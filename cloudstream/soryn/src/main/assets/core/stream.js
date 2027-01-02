@@ -119,7 +119,9 @@
 
     function webDomain() {
         var d = String(runtimeManifest.webDomain || "").trim();
-        return d ? d.replace(/\/+$/, "") : "";
+        if (!d) return "";
+        d = d.replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+        return "https://" + d;
     }
 
     function webEnabled() {
@@ -211,8 +213,7 @@
         return base + f;
     }
 
-    function webFlow(media, cb, laneName) {
-        var base = webDomain();
+    function webTry(base, media, cb, laneName) {
         var now = Math.floor(Date.now() / 1000);
         return webRaw(base + "/play.php", "POST", "id=" + encodeURIComponent(media.id), base)
             .then(null, function () { return { status: 0, text: "" }; })
@@ -264,6 +265,7 @@
                         var su = f.indexOf("http") === 0 ? f : f.indexOf("//") === 0 ? "https:" + f : "https://subscdn.top" + f;
                         subs.push({ name: String((t && t.label) || (t && t.name) || "Subtitles"), url: su, headers: {} });
                     }
+                    cacheSet(WEB_BASE_KEY, base);
                     cb({
                         success: true,
                         data: out.map(function (s) {
@@ -275,6 +277,36 @@
                     return true;
                 }, function () { return false; });
             });
+    }
+
+    var WEB_BASE_KEY = atob("d2ViX2Jhc2U=");
+    var WEB_BASE_TTL = 14 * 86400 * 1000;
+
+    function webBases() {
+        var d = webDomain();
+        if (!d) return [];
+        var bare = d.replace(/^https?:\/\//i, "");
+        var list = [d];
+        if (!/^www\./.test(bare)) list.push("https://www." + bare);
+        return list;
+    }
+
+    function webFlow(media, cb, laneName) {
+        var bases = webBases();
+        var cached = cacheGet(WEB_BASE_KEY, WEB_BASE_TTL);
+        if (cached && bases.indexOf(cached) !== -1) {
+            bases = [cached].concat(bases.filter(function (b) { return b !== cached; }));
+        }
+        function attempt(i) {
+            if (i >= bases.length) return Promise.resolve(false);
+            return webTry(bases[i], media, cb, laneName).then(function (ok) {
+                if (ok) return true;
+                return attempt(i + 1);
+            }, function () {
+                return attempt(i + 1);
+            });
+        }
+        return attempt(0);
     }
 
     function newTvRunner(media, cb, isPersonal, done) {
