@@ -114,11 +114,12 @@ object SorynSettingsUi {
             if (SorynSettings.personalToken.isBlank()) "Not set - using shared guest access" else "Saved - using your personal token",
             13f, C.TEXT_DIM
         )
-        val webSub = text(
+        val webCookieSub = text(
             ctx,
             if (SorynSettings.webCookie.isBlank()) "Not set - using NewTV API" else "Saved - ${SorynSettings.webDomain}",
             13f, C.TEXT_DIM
         )
+        val webDomainSub = text(ctx, SorynSettings.webDomain, 13f, C.TEXT_DIM)
 
         fun restartState() = listOf(
             catalogToggles.joinToString("") { if (it.second.checked) "1" else "0" },
@@ -173,7 +174,7 @@ object SorynSettingsUi {
                 onConfirm = {
                     val v = et.text.toString().trim()
                     SorynSettings.webCookie = v
-                    webSub.text = if (v.isBlank()) "Not set - using NewTV API" else "Saved - ${SorynSettings.webDomain}"
+                    webCookieSub.text = if (v.isBlank()) "Not set - using NewTV API" else "Saved - ${SorynSettings.webDomain}"
                     toast(ctx, if (v.isBlank()) "Web session cleared" else "Web session saved - applies immediately")
                 }) {
                 LinearLayout(ctx).apply {
@@ -207,7 +208,7 @@ object SorynSettingsUi {
                     val v = et.text.toString().trim().removePrefix("https://").removePrefix("http://").trimEnd('/')
                     if (v.isNotBlank()) {
                         SorynSettings.webDomain = v
-                        webSub.text = if (SorynSettings.webCookie.isBlank()) "Not set - using NewTV API" else "Saved - $v"
+                        webDomainSub.text = v
                         toast(ctx, "Web domain saved")
                     }
                 }) {
@@ -275,11 +276,11 @@ object SorynSettingsUi {
             lp(ctx, top = 0)
         )
         catList.addView(
-            menuCard(ctx, IconView.Kind.PLUG, C.ICON, "Web session cookies", webSub) { editWebCookie() },
+            menuCard(ctx, IconView.Kind.PLUG, C.ICON, "Web session cookies", webCookieSub) { editWebCookie() },
             lp(ctx, top = Sp.GAP)
         )
         catList.addView(
-            menuCard(ctx, IconView.Kind.BOLT, C.ICON, "Web domain", webSub) { editWebDomain() },
+            menuCard(ctx, IconView.Kind.BOLT, C.ICON, "Web domain", webDomainSub) { editWebDomain() },
             lp(ctx, top = 0)
         )
         catList.addView(resetButton {

@@ -21,6 +21,7 @@ Ek hi plugin, teen catalogs (NetMirror app ke teen sections):
 - **Web session mode (v15):** Settings → Personal access → Web session cookies me site ke cookies paste karo (`user_token`, `cf_clearance`, `t_hash_p` - browser me site kholo, Cloudflare check pass karo, login karo, capture app se cookies copy karo). Set karne par playback site ke native flow (play.php → playlist.php → HLS + subtitles) se aapke **logged-in session** se chalta hai, aur Cloudflare challenge aane par phone me app ka built-in WebView verify popup khud solve karta hai. Fail hone par purana NewTV flow automatically use hota hai. Web domain badla ho to "Web domain" card me naya domain likh do.
 - **Settings crash fix (v16):** Kuch CloudStream builds extension settings ko background thread se kholte the jisse `CalledFromWrongThreadException` se crash hota tha (Safe mode). Ab settings hamesha main/UI thread par khulti hain.
 - **v17:** Settings open karne par koi bhi error ho to screen par Toast message dikhega (diagnostics) - crash screen ke bina bhi error ka reason pata chalega.
+- **v18 fix:** "The specified child already has a parent" settings crash - v15 ke do naye cards ek hi subtitle text share kar rahe the; ab alag texts hain. Settings ab poore tarike se khulengi.
 - Extension ki settings me: catalogs on/off, short names (`Netflix` / `Prime Video` / `Disney+ Hotstar`), home rows hide/reorder, poster labels.
 
 ## Apni repo host karke install karo (recommended)
