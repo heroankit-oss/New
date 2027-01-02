@@ -78,6 +78,8 @@ object SorynEngine {
 
         val manifest = JSONObject(variant.manifest.toString())
         SorynSettings.personalToken.takeIf { it.isNotBlank() }?.let { manifest.put("personalToken", it) }
+        SorynSettings.webDomain.takeIf { it.isNotBlank() }?.let { manifest.put("webDomain", it) }
+        SorynSettings.webCookie.takeIf { it.isNotBlank() }?.let { manifest.put("webCookie", it) }
         val settings = JSONObject().put("manifest", manifest).put("cache", SorynStore.snapshot()).toString()
         val args = JSONObject().put("fn", fn).put("arg", arg ?: JSONObject.NULL).toString()
 

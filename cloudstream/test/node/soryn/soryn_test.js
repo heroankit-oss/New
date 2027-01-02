@@ -21,9 +21,19 @@ const SEASON_PAGES = {
 };
 const TOKEN = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa::bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb::1790701931::ni';
 
-function respond(url, headers, state) {
+function respond(url, headers, state, method) {
   const q = (name) => { const m = url.match(new RegExp('[?&]' + name + '=([^&#]*)')); return m ? decodeURIComponent(m[1]) : ''; };
   if (/checknewtv\.php/.test(url)) return { status: 200, body: JSON.stringify({ token_hash: Buffer.from('https://tv.imgcdn.kim').toString('base64'), doms: 'false', var: '1.0' }) };
+  if (/\/play\.php/.test(url)) {
+    if (!state.web) return { status: 404, body: '{}' };
+    return { status: 200, body: JSON.stringify({ h: 'webtoken1234567890123456789012' }) };
+  }
+  if (/\/playlist\.php/.test(url)) {
+    if (!state.web) return { status: 404, body: '{}' };
+    state.lastWebHeaders = headers;
+    if (state.web403) return { status: 403, body: '' };
+    return { status: 200, body: JSON.stringify({ sources: [{ file: '/hls/abc/111.m3u8', label: '1080p' }, { file: '//cdn.example/sub.m3u8', label: 'Low HD' }], tracks: [{ kind: 'captions', label: 'English', file: '/subs/en.vtt' }] }) };
+  }
   if (/otp\.php/.test(url)) return { status: 200, body: JSON.stringify(headers.otp === '111111' ? { status: 'ok', usertoken: TOKEN } : { status: 'error', error_msg: 'bad' }) };
   if (/main\.php/.test(url)) return { status: 200, body: JSON.stringify(HOME) };
   if (/search\.php/.test(url)) return { status: 200, body: JSON.stringify(q('s') === 'none' ? { imgcdn: TPL, searchResult: 'No Result Found!' } : { imgcdn: TPL, searchResult: [{ id: '777', t: 'Found' }] }) };
@@ -59,7 +69,7 @@ function run(file, variant, fn, arg, cache, state, manifestExtra) {
         calls.push(url);
         const hdrs = JSON.parse(headersJson);
         inflight++;
-        const r = respond(url, hdrs, state);
+        const r = respond(url, hdrs, state, method);
         queue.push(() => {
           inflight--;
           const b = Buffer.from(r.body, 'utf8');
@@ -160,6 +170,23 @@ function run(file, variant, fn, arg, cache, state, manifestExtra) {
   state = { player: 0 };
   r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { personalToken: 'expired::token::111::ni' });
   assert(r.result.res.success === false && /Personal token/.test(r.result.res.message || ''), 'expired personal token message: ' + JSON.stringify(r.result.res));
+
+  state = { player: 0, web: true };
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { webDomain: 'net90.cc', webCookie: 'user_token=abc; web_sess=1' });
+  assert(r.result.res.success, 'web session flow works: ' + JSON.stringify(r.result.res));
+  assert(state.player === 0, 'web flow skips NewTV player');
+  const ws = r.result.res.data[0];
+  assert(/net90\.cc\/hls\/abc\/111\.m3u8/.test(ws.url), 'web stream url: ' + ws.url);
+  assert(ws.quality === '1080p', 'web quality from label: ' + ws.quality);
+  assert(ws.subtitles.length === 1 && /subscdn\.top\/subs\/en\.vtt/.test(ws.subtitles[0].url), 'web subtitles: ' + JSON.stringify(ws.subtitles));
+  assert(r.calls.some(u => /\/play\.php/.test(u)), 'play.php called');
+  assert(r.calls.some(u => /\/playlist\.php\?id=111&.*h=webtoken/.test(u)), 'playlist called with h token: ' + JSON.stringify(r.calls));
+  assert(String((state.lastWebHeaders || {}).cookie || '').includes('user_token=abc'), 'cookies sent on playlist call');
+
+  state = { player: 0, web: true, web403: true };
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { webDomain: 'net90.cc', webCookie: 'user_token=abc' });
+  assert(r.result.res.success && /hls\/nf\/111\.m3u8/.test(r.result.res.data[0].url), 'web 403 falls back to NewTV: ' + JSON.stringify(r.result.res));
+  assert(state.player === 1, 'fallback used NewTV player once');
 
   r = await run('catalog.js', nf, 'titles', JSON.stringify(['111', '333']));
   assert(r.result.res.success && r.result.res.data['111'] === 'Movie X' && r.result.res.data['333'] === 'Third', 'titles: ' + JSON.stringify(r.result));
