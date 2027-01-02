@@ -2,14 +2,14 @@
     {
         "url": "https://raw.githubusercontent.com/heroankit-oss/New/builds/netmirror-personal.cs3",
         "status": 1,
-        "version": 22,
+        "version": 23,
         "name": "NetMirror Personal",
         "internalName": "NetMirror Personal",
         "authors": [
             "NetMirror Personal"
         ],
         "description": "Netflix, Prime Video, Disney+ Hotstar - personal build",
-        "fileSize": 803475,
+        "fileSize": 803590,
         "repositoryUrl": "https://github.com/heroankit-oss/New",
         "language": "en",
         "tvTypes": [
@@ -18,6 +18,6 @@
         ],
         "iconUrl": "https://raw.githubusercontent.com/heroankit-oss/New/builds/icons/soryn.png",
         "apiVersion": 1,
-        "fileHash": "sha256-20077434e188cd6911b9338f804d882cf2450ad6ffe7f84a18ed740ec74d5bb2"
+        "fileHash": "sha256-c194643b43fa1ccbb9ccd04e4001528a12908b7b86783857a808f8f23612e821"
     }
 ]
