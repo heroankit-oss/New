@@ -27,6 +27,7 @@ Ek hi plugin, teen catalogs (NetMirror app ke teen sections):
 - **v21 web setup easy:** Cookie-Editor ka JSON export seedha paste kar sakte ho (extension khud header line bana lega). Naya "Web user-agent" card - Cloudflare cf_clearance browser se bandha hota hai, 403 aaye to apne browser ka UA paste karo.
 - **v22 web lane fix (critical):** Web lane ke URLs me https:// scheme miss tha (v15 se) - is wajah se web lane kabhi chali hi nahi thi. Ab https:// automatic hai, aur agar domain www ke bina bhi dala ho to site www par ho to extension khud www variant try karta hai (working host 14 din yaad rehta hai).
 - **v23 playback fix:** Player ke HLS requests me ab bhi web cookies + user-agent + referer jaate hain (3002 manifest error ka fix). Pre-flight check: extension pehle m3u8 verify karta hai - CF block kare to link dene se pehle hi next lane par fallback (dead player ki jagah video chalegi).
+- **v24 smart token refresh:** Guest token ab expiry-aware hai - token ke andar ka expiry dekh kar 10 minute pehle hi naya token fetch ho jata hai (kabhi expire hua dikhega hi nahi). Settings me personal token ka expiry time bhi dikhne laga ("expires 02 Jan, 18:30").
 - Extension ki settings me: catalogs on/off, short names (`Netflix` / `Prime Video` / `Disney+ Hotstar`), home rows hide/reorder, poster labels.
 
 ## Apni repo host karke install karo (recommended)

@@ -42,7 +42,7 @@ function respond(url, headers, state, method) {
   if (/otp\.php/.test(url)) {
     state.otp = (state.otp || 0) + 1;
     if (state.guestFail) return { status: 200, body: JSON.stringify({ status: 'error', error_msg: 'no guest tokens' }) };
-    return { status: 200, body: JSON.stringify(headers.otp === '111111' ? { status: 'ok', usertoken: TOKEN } : { status: 'error', error_msg: 'bad' }) };
+    return { status: 200, body: JSON.stringify(headers.otp === '111111' ? { status: 'ok', usertoken: state.freshToken || TOKEN } : { status: 'error', error_msg: 'bad' }) };
   }
   if (/main\.php/.test(url)) return { status: 200, body: JSON.stringify(HOME) };
   if (/search\.php/.test(url)) return { status: 200, body: JSON.stringify(q('s') === 'none' ? { imgcdn: TPL, searchResult: 'No Result Found!' } : { imgcdn: TPL, searchResult: [{ id: '777', t: 'Found' }] }) };
@@ -57,7 +57,7 @@ function respond(url, headers, state, method) {
     state.player++;
     if (state.abuse) return { status: 200, body: JSON.stringify({ status: 'ok', video_link: 'https://tv.imgcdn.kim/newtv/hls/nf/ABUSEWARNING.m3u8?in=abc::def::1790701931::ni', referer: 'https://net52.cc', msg: 'dont abuse our api' }) };
     if (state.mismatch && state.player === 1) return { status: 200, body: JSON.stringify({ status: 'ok', video_link: 'https://tv.imgcdn.kim/newtv/hls/nf/999.m3u8?in=abc::def::1790701931::ni', referer: 'https://net52.cc' }) };
-    const good = !state.expired && (headers.usertoken === TOKEN || (state.customToken && headers.usertoken === state.customToken));
+    const good = !state.expired && (headers.usertoken === TOKEN || (state.customToken && headers.usertoken === state.customToken) || (state.freshToken && headers.usertoken === state.freshToken));
     return { status: 200, body: JSON.stringify(good ? { status: 'ok', video_link: 'https://tv.imgcdn.kim/newtv/hls/' + headers.ott + '/' + q('id') + '.m3u8?in=abc::def::1790701931::ni::t', referer: 'https://net52.cc' } : { status: 'otp', video_link: 'https://tv.imgcdn.kim/newtv/hls/nf/' + q('id') + '.m3u8' }) };
   }
   return { status: 404, body: '{}' };
@@ -154,7 +154,11 @@ function run(file, variant, fn, arg, cache, state, manifestExtra) {
 
   state = { player: 0 };
   r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', { newtv_usertoken: { v: 'stale', t: Date.now() } }, state);
-  assert(r.result.res.success && state.player === 2, 'stale token triggers one refresh');
+  assert(r.result.res.success && state.player === 1 && state.otp === 1, 'unreadable cached token refreshes upfront: ' + JSON.stringify(r.result));
+
+  state = { player: 0, otp: 0, freshToken: 'cccccccc::dddddddd::' + (Math.floor(Date.now() / 1000) + 7200) + '::ni' };
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', { newtv_usertoken: { v: state.freshToken, t: Date.now() } }, state);
+  assert(r.result.res.success && state.player === 1 && state.otp === 0, 'valid cached token with future expiry is reused: ' + JSON.stringify(r.result));
 
   state = { player: 0, expired: true };
   r = await run('stream.js', hs, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=hs', undefined, state);

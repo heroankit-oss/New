@@ -109,11 +109,7 @@ object SorynSettingsUi {
 
         val dirtyChip = text(ctx, "●  Unsaved changes", 13f, WARN, bold = true).apply { visibility = View.GONE }
         val subtitle = text(ctx, "NetMirror Personal catalogs", 14f, C.TEXT_DIM)
-        val tokenSub = text(
-            ctx,
-            if (SorynSettings.personalToken.isBlank()) "Not set - using shared guest access" else "Saved - using your personal token",
-            13f, C.TEXT_DIM
-        )
+        val tokenSub = text(ctx, personalTokenSub(), 13f, C.TEXT_DIM)
         val webCookieSub = text(
             ctx,
             if (SorynSettings.webCookie.isBlank()) "Not set - using NewTV API" else "Saved - ${SorynSettings.webDomain}",
@@ -155,6 +151,17 @@ object SorynSettingsUi {
         }
 
         fun resetButton(onClick: () -> Unit) = button(ctx, "Reset to defaults", filled = false) { onClick() }
+
+        fun personalTokenSub(): String {
+            val tok = SorynSettings.personalToken
+            if (tok.isBlank()) return "Not set - using shared guest access"
+            val secs = tok.split("::").getOrNull(2)?.trim()?.toLongOrNull() ?: 0
+            if (secs > 0) {
+                val df = java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.US)
+                return "Saved - expires " + df.format(java.util.Date(secs * 1000))
+            }
+            return "Saved - using your personal token"
+        }
 
         fun editWebCookie() {
             val et = EditText(ctx).apply {
@@ -276,7 +283,7 @@ object SorynSettingsUi {
                 onConfirm = {
                     val v = et.text.toString().trim()
                     SorynSettings.personalToken = v
-                    tokenSub.text = if (v.isBlank()) "Not set - using shared guest access" else "Saved - using your personal token"
+                    tokenSub.text = personalTokenSub()
                     toast(ctx, if (v.isBlank()) "Personal token cleared" else "Personal token saved - applies immediately")
                 }) {
                 LinearLayout(ctx).apply {

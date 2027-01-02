@@ -324,6 +324,12 @@
         return attempt(0);
     }
 
+    function tokenExpiryMs(token) {
+        var p = String(token || "").split("::");
+        var secs = parseInt(p[2], 10);
+        return isNaN(secs) ? 0 : secs * 1000;
+    }
+
     function newTvRunner(media, cb, isPersonal, done) {
         function usable(json) {
             return json && json.status !== "otp" && hasValidStreamToken(json.video_link);
@@ -343,7 +349,10 @@
             if (isPersonal) return Promise.resolve(customToken());
             if (!force) {
                 var cached = cacheGet(atob("bmV3dHZfdXNlcnRva2Vu"), TOKEN_TTL);
-                if (cached) return Promise.resolve(cached);
+                if (cached) {
+                    var exp = tokenExpiryMs(cached);
+                    if (exp && exp > Date.now() + 600000) return Promise.resolve(cached);
+                }
             }
             return getJson("otp.php", {}, { "otp": atob("MTExMTEx") }).then(function (json) {
                 var token = json && json.usertoken ? String(json.usertoken).trim() : "";
