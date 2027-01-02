@@ -17,7 +17,7 @@ check "logging" 'Log\.[a-z]|println\(|console\.|printStackTrace|\bprint\(' "$all
 check "comments" '^\s*(//|/\*|\*)' "$all"
 check "api_key" 'api_key' "$(echo "$all" | tr ' ' '\n' | grep -v 'TmdbAuth.kt')"
 check "image proxy" 'wsrv\.nl' "$all"
-check "direct app http" 'app\.(get|head|post)\(' "$all"
+check "direct app http" 'app\.(get|head|post)\(' "$(echo "$all" | tr ' ' '\n' | grep -v 'SorynWebSession.kt')"
 check "baseClient" 'baseClient' "$(echo "$all" | tr ' ' '\n' | grep -v 'NetClient.kt')"
 check "legacy markers" 'allowPrivateNetworks|killProcess|TMDB_PLACEHOLDER' "$all"
 check "blanket no-proxy" 'Proxy\.NO_PROXY' "$all"

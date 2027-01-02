@@ -132,13 +132,147 @@
         return { id: id, ott: OTTS[found] ? found : defaultOtt };
     }
 
-    function loadStreams(url, cb) {
-        var media = parseMediaUrl(url);
-        if (!media.id) {
-            cb({ success: false, errorCode: "STREAM_ERROR", message: "Invalid or missing media id: " + String(url) });
-            return;
-        }
+    var WEB_UA = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36";
 
+    function webDomain() {
+        var d = String(runtimeManifest.webDomain || "").trim();
+        return d ? d.replace(/\/+$/, "") : "";
+    }
+
+    function webEnabled() {
+        return !!webDomain() && !!String(runtimeManifest.webCookie || "").trim();
+    }
+
+    function webHeaders(base) {
+        return {
+            "accept": "application/json, text/javascript, */*; q=0.01",
+            "accept-language": "en-IN,en-US;q=0.9,en;q=0.8",
+            "x-requested-with": "XMLHttpRequest",
+            "user-agent": WEB_UA,
+            "referer": base + "/home",
+            "cookie": String(runtimeManifest.webCookie || "")
+        };
+    }
+
+    function webRaw(url, method, body, base) {
+        var opts = { method: method, headers: webHeaders(base) };
+        if (body) {
+            opts.body = body;
+            opts.headers["content-type"] = "application/x-www-form-urlencoded; charset=UTF-8";
+        }
+        return fetch(url, opts).then(function (res) {
+            return res.text().then(function (text) {
+                return { status: res.status, text: String(text || "").trim() };
+            });
+        });
+    }
+
+    function webExtractToken(text) {
+        var body = String(text || "").trim();
+        if (!body) return null;
+        var json = null;
+        if (body.charAt(0) === "[" || body.charAt(0) === "{") {
+            try {
+                json = JSON.parse(body);
+                if (Object.prototype.toString.call(json) === "[object Array]") json = json.length ? json[0] : null;
+            } catch (e) {
+                json = null;
+            }
+        }
+        if (json) {
+            var keys = ["h", "in", "token", "link"];
+            for (var i = 0; i < keys.length; i++) {
+                var v = String(json[keys[i]] || "").trim();
+                if (v && v.indexOf("http") !== 0) return v;
+            }
+        }
+        var m = body.match(/[?&](?:in|h)=([A-Za-z0-9:._-]{20,})/);
+        return m ? m[1] : null;
+    }
+
+    function webQuality(label) {
+        var l = String(label || "").toLowerCase();
+        if (l.indexOf("1080") !== -1 || l.indexOf("full hd") !== -1) return "1080p";
+        if (l.indexOf("720") !== -1 || l.indexOf("mid hd") !== -1) return "720p";
+        if (l.indexOf("480") !== -1 || l.indexOf("low hd") !== -1) return "480p";
+        if (l.indexOf("360") !== -1) return "360p";
+        return "Auto";
+    }
+
+    function webFixUrl(file, base) {
+        var f = String(file || "").trim();
+        if (f.indexOf("http") === 0) return f;
+        if (f.indexOf("//") === 0) return "https:" + f;
+        return base + f;
+    }
+
+    function webFlow(media, cb) {
+        var base = webDomain();
+        var now = Math.floor(Date.now() / 1000);
+        return webRaw(base + "/play.php", "POST", "id=" + encodeURIComponent(media.id), base)
+            .then(null, function () { return { status: 0, text: "" }; })
+            .then(function (post) {
+                return webExtractToken(post.text) || webRaw(base + "/play.php?id=" + encodeURIComponent(media.id), "GET", null, base)
+                    .then(null, function () { return { status: 0, text: "" }; })
+                    .then(function (get) { return webExtractToken(get.text); });
+            })
+            .then(function (token) {
+                if (!token) return false;
+                var q = "id=" + encodeURIComponent(media.id) + "&t=" + encodeURIComponent(media.title || "Play") + "&tm=" + now + "&h=" + encodeURIComponent(token);
+                return webRaw(base + "/playlist.php?" + q, "GET", null, base).then(function (resp) {
+                    if (resp.status === 403 || resp.status === 503) return false;
+                    var body = resp.text;
+                    if (!body || (body.charAt(0) !== "{" && body.charAt(0) !== "[")) return false;
+                    var json;
+                    try {
+                        json = JSON.parse(body);
+                        if (Object.prototype.toString.call(json) === "[object Array]") json = json.length ? json[0] : null;
+                    } catch (e) {
+                        json = null;
+                    }
+                    if (!json) return false;
+                    var out = [];
+                    var subs = [];
+                    var sources = Array.isArray(json.sources) ? json.sources : [];
+                    for (var i = 0; i < sources.length; i++) {
+                        var s = sources[i];
+                        var file = String((s && s.file) || "").trim();
+                        if (!file) continue;
+                        out.push({
+                            url: webFixUrl(file, base),
+                            quality: webQuality(s.label),
+                            name: "NetMirror Personal",
+                            title: String((s && s.label) || "").trim() || undefined,
+                            type: /\.mpd/i.test(file) ? "dash" : /\.mp4/i.test(file) ? "mp4" : "hls",
+                            headers: { "Referer": base + "/home" },
+                            subtitles: []
+                        });
+                    }
+                    if (!out.length) return false;
+                    var tracks = Array.isArray(json.tracks) ? json.tracks : [];
+                    for (var j = 0; j < tracks.length; j++) {
+                        var t = tracks[j];
+                        var kind = String((t && t.kind) || "").toLowerCase();
+                        if (kind !== "captions" && kind !== "subtitles") continue;
+                        var f = String((t && t.file) || "").trim();
+                        if (!f) continue;
+                        var su = f.indexOf("http") === 0 ? f : f.indexOf("//") === 0 ? "https:" + f : "https://subscdn.top" + f;
+                        subs.push({ name: String((t && t.label) || (t && t.name) || "Subtitles"), url: su, headers: {} });
+                    }
+                    cb({
+                        success: true,
+                        data: out.map(function (s) {
+                            s.subtitles = subs;
+                            return s;
+                        }),
+                        cache: {}
+                    });
+                    return true;
+                }, function () { return false; });
+            });
+    }
+
+    function startNewTv(media, cb) {
         function resolve(force) {
             return throttlePlayer().then(function () {
                 return getUserToken(force).then(function (token) {
@@ -190,6 +324,22 @@
             .catch(function (e) {
                 cb({ success: false, errorCode: "STREAM_ERROR", message: String(e && (e.stack || e.message) || e) });
             });
+    }
+
+    function loadStreams(url, cb) {
+        var media = parseMediaUrl(url);
+        if (!media.id) {
+            cb({ success: false, errorCode: "STREAM_ERROR", message: "Invalid or missing media id: " + String(url) });
+            return;
+        }
+        if (webEnabled()) {
+            webFlow(media, cb).then(function (handled) {
+                if (handled) return;
+                startNewTv(media, cb);
+            });
+            return;
+        }
+        startNewTv(media, cb);
     }
 
     g.loadStreams = loadStreams;

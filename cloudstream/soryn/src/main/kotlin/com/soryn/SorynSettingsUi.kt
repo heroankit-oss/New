@@ -110,6 +110,11 @@ object SorynSettingsUi {
             if (SorynSettings.personalToken.isBlank()) "Not set - using shared guest access" else "Saved - using your personal token",
             13f, C.TEXT_DIM
         )
+        val webSub = text(
+            ctx,
+            if (SorynSettings.webCookie.isBlank()) "Not set - using NewTV API" else "Saved - ${SorynSettings.webDomain}",
+            13f, C.TEXT_DIM
+        )
 
         fun restartState() = listOf(
             catalogToggles.joinToString("") { if (it.second.checked) "1" else "0" },
@@ -144,6 +149,74 @@ object SorynSettingsUi {
         }
 
         fun resetButton(onClick: () -> Unit) = button(ctx, "Reset to defaults", filled = false) { onClick() }
+
+        fun editWebCookie() {
+            val et = EditText(ctx).apply {
+                typeface = Fonts.regular
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                hint = "user_token=...; cf_clearance=...; t_hash_p=..."
+                setText(SorynSettings.webCookie)
+                setSelection(text.length)
+                textSize = 14f
+                setTextColor(C.TEXT)
+                setHintTextColor(C.TEXT_FAINT)
+                background = null
+                setSingleLine(false)
+                noFullscreenIme()
+                setPadding(0, dp(ctx, 4), 0, dp(ctx, 4))
+            }
+            modalSheet(ctx, "Web session cookies",
+                onConfirm = {
+                    val v = et.text.toString().trim()
+                    SorynSettings.webCookie = v
+                    webSub.text = if (v.isBlank()) "Not set - using NewTV API" else "Saved - ${SorynSettings.webDomain}"
+                    toast(ctx, if (v.isBlank()) "Web session cleared" else "Web session saved - applies immediately")
+                }) {
+                LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(fieldCard(ctx, et))
+                    addView(text(ctx, "Optional. Browser me site kholo, Cloudflare check pass karo, login karo - phir capture app se cookie line copy karke yahan paste karo (user_token, cf_clearance, t_hash_p sab ek saath). Playback phir aapke web session se chalega. Expiry ke baad fresh cookies paste karo.", 13f, C.TEXT_DIM).apply {
+                        setLineSpacing(0f, 1.25f)
+                        setPadding(dp(ctx, Sp.S), dp(ctx, Sp.M), dp(ctx, Sp.S), 0)
+                    })
+                }
+            }
+        }
+
+        fun editWebDomain() {
+            val et = EditText(ctx).apply {
+                typeface = Fonts.regular
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                hint = "net90.cc"
+                setText(SorynSettings.webDomain)
+                setSelection(text.length)
+                textSize = 15f
+                setTextColor(C.TEXT)
+                setHintTextColor(C.TEXT_FAINT)
+                background = null
+                setSingleLine(true)
+                noFullscreenIme()
+                setPadding(0, dp(ctx, 4), 0, dp(ctx, 4))
+            }
+            modalSheet(ctx, "Web domain",
+                onConfirm = {
+                    val v = et.text.toString().trim().removePrefix("https://").removePrefix("http://").trimEnd('/')
+                    if (v.isNotBlank()) {
+                        SorynSettings.webDomain = v
+                        webSub.text = if (SorynSettings.webCookie.isBlank()) "Not set - using NewTV API" else "Saved - $v"
+                        toast(ctx, "Web domain saved")
+                    }
+                }) {
+                LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(fieldCard(ctx, et))
+                    addView(text(ctx, "Site ka current domain (bina https://). Domain badle to yahaan naya likh do.", 13f, C.TEXT_DIM).apply {
+                        setLineSpacing(0f, 1.25f)
+                        setPadding(dp(ctx, Sp.S), dp(ctx, Sp.M), dp(ctx, Sp.S), 0)
+                    })
+                }
+            }
+        }
 
         fun editPersonalToken() {
             val et = EditText(ctx).apply {
@@ -195,6 +268,14 @@ object SorynSettingsUi {
         catList.addView(sectionLabel(ctx, "Personal access"))
         catList.addView(
             menuCard(ctx, IconView.Kind.KEY, C.ICON, "Personal token", tokenSub) { editPersonalToken() },
+            lp(ctx, top = 0)
+        )
+        catList.addView(
+            menuCard(ctx, IconView.Kind.PLUG, C.ICON, "Web session cookies", webSub) { editWebCookie() },
+            lp(ctx, top = Sp.GAP)
+        )
+        catList.addView(
+            menuCard(ctx, IconView.Kind.BOLT, C.ICON, "Web domain", webSub) { editWebDomain() },
             lp(ctx, top = 0)
         )
         catList.addView(resetButton {
