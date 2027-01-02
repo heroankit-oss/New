@@ -23,6 +23,7 @@ Ek hi plugin, teen catalogs (NetMirror app ke teen sections):
 - **v17:** Settings open karne par koi bhi error ho to screen par Toast message dikhega (diagnostics) - crash screen ke bina bhi error ka reason pata chalega.
 - **v18 fix:** "The specified child already has a parent" settings crash - v15 ke do naye cards ek hi subtitle text share kar rahe the; ab alag texts hain. Settings ab poore tarike se khulengi.
 - **v19 failover chain:** Poora automatic fallback - Web session fail → Personal token lane → Guest (OTP 111111) lane. Personal token expire ho jaye to ab automatically guest lane chalti hai (pehle error aata tha). Playback teeno lanes me se jo bhi chal sake wo chalti hai.
+- **v20 lane toggles:** Settings → Playback lanes me teeno lanes (Public guest / TV personal / Web session) ki alag-alag on/off toggles - kisi bhi lane ko disable karke baaki ka test kar sakte ho. Order: Public → TV → Web. Player me ab source naam se dikhta hai kaun si lane chali ("NetMirror Personal (Public/TV/Web)").
 - Extension ki settings me: catalogs on/off, short names (`Netflix` / `Prime Video` / `Disney+ Hotstar`), home rows hide/reorder, poster labels.
 
 ## Apni repo host karke install karo (recommended)

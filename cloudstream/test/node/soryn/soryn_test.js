@@ -167,22 +167,35 @@ function run(file, variant, fn, arg, cache, state, manifestExtra) {
   assert(state.player === 2, 'mismatch triggers one fresh-token retry');
 
   state = { player: 0, customToken: 'mytoken::personal::1790701931::ni' };
-  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { personalToken: 'mytoken::personal::1790701931::ni' });
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { personalToken: 'mytoken::personal::1790701931::ni', lanes: { public: false } });
   assert(r.result.res.success && /hls\/nf\/111\.m3u8/.test(r.result.res.data[0].url), 'personal token flow works: ' + JSON.stringify(r.result));
+  assert(r.result.res.data[0].name === 'NetMirror Personal (TV)', 'tv lane tag: ' + r.result.res.data[0].name);
   assert(!r.calls.some(u => /otp\.php/.test(u)), 'personal token skips OTP');
 
   state = { player: 0, otp: 0 };
   r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { personalToken: 'expired::token::111::ni' });
   assert(r.result.res.success && /hls\/nf\/111\.m3u8/.test(r.result.res.data[0].url), 'expired personal token falls back to guest: ' + JSON.stringify(r.result.res));
+  assert(r.result.res.data[0].name === 'NetMirror Personal (Public)', 'public lane tag: ' + r.result.res.data[0].name);
   assert(state.otp === 1, 'guest OTP fetched after personal failed');
+
+  state = { player: 0, otp: 0, guestFail: true, customToken: 'mytoken::personal::1790701931::ni' };
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { personalToken: 'mytoken::personal::1790701931::ni' });
+  assert(r.result.res.success && /hls\/nf\/111\.m3u8/.test(r.result.res.data[0].url), 'public fail falls back to tv personal: ' + JSON.stringify(r.result.res));
+  assert(r.result.res.data[0].name === 'NetMirror Personal (TV)', 'tv tag after public fail: ' + r.result.res.data[0].name);
+  assert(state.otp === 1, 'public lane attempted before tv');
+
+  state = { player: 0 };
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { lanes: { public: false, tv: false, web: false } });
+  assert(r.result.res.success === false && /All playback lanes are disabled/.test(r.result.res.message || ''), 'all lanes disabled error: ' + JSON.stringify(r.result.res));
 
   state = { player: 0, guestFail: true };
   r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { personalToken: 'expired::token::111::ni' });
-  assert(r.result.res.success === false && /Personal token failed - fell back to guest/.test(r.result.res.message || ''), 'both lanes fail message: ' + JSON.stringify(r.result.res));
+  assert(r.result.res.success === false && /All lanes failed/.test(r.result.res.message || '') && /Personal token expired/.test(r.result.res.message || ''), 'both lanes fail message: ' + JSON.stringify(r.result.res));
 
   state = { player: 0, web: true };
-  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { webDomain: 'net90.cc', webCookie: 'user_token=abc; web_sess=1' });
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { webDomain: 'net90.cc', webCookie: 'user_token=abc; web_sess=1', lanes: { public: false, tv: false } });
   assert(r.result.res.success, 'web session flow works: ' + JSON.stringify(r.result.res));
+  assert(r.result.res.data[0].name === 'NetMirror Personal (Web)', 'web lane tag: ' + r.result.res.data[0].name);
   assert(state.player === 0, 'web flow skips NewTV player');
   const ws = r.result.res.data[0];
   assert(/net90\.cc\/hls\/abc\/111\.m3u8/.test(ws.url), 'web stream url: ' + ws.url);
@@ -192,15 +205,20 @@ function run(file, variant, fn, arg, cache, state, manifestExtra) {
   assert(r.calls.some(u => /\/playlist\.php\?id=111&.*h=webtoken/.test(u)), 'playlist called with h token: ' + JSON.stringify(r.calls));
   assert(String((state.lastWebHeaders || {}).cookie || '').includes('user_token=abc'), 'cookies sent on playlist call');
 
-  state = { player: 0, web: true, web403: true };
+  state = { player: 0, otp: 0, web: true, web403: true };
   r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { webDomain: 'net90.cc', webCookie: 'user_token=abc' });
-  assert(r.result.res.success && /hls\/nf\/111\.m3u8/.test(r.result.res.data[0].url), 'web 403 falls back to NewTV: ' + JSON.stringify(r.result.res));
+  assert(r.result.res.success && /hls\/nf\/111\.m3u8/.test(r.result.res.data[0].url), 'web fail falls back to public guest: ' + JSON.stringify(r.result.res));
   assert(state.player === 1, 'fallback used NewTV player once');
 
   state = { player: 0, otp: 0, web: true, web403: true, customToken: 'mytoken::personal::1790701931::ni' };
-  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { webDomain: 'net90.cc', webCookie: 'user_token=abc', personalToken: 'mytoken::personal::1790701931::ni' });
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { webDomain: 'net90.cc', webCookie: 'user_token=abc', personalToken: 'mytoken::personal::1790701931::ni', lanes: { public: false } });
   assert(r.result.res.success && /hls\/nf\/111\.m3u8/.test(r.result.res.data[0].url), 'web fail falls back to personal token: ' + JSON.stringify(r.result.res));
+  assert(r.result.res.data[0].name === 'NetMirror Personal (TV)', 'tv tag after web fail: ' + r.result.res.data[0].name);
   assert(state.otp === 0, 'guest OTP not needed when personal works');
+
+  state = { player: 0, web: true, web403: true };
+  r = await run('stream.js', nf, 'loadStreams', 'https://tv.imgcdn.kim/newtv/player.php?id=111&ott=nf', undefined, state, { webDomain: 'net90.cc', webCookie: 'user_token=abc', lanes: { public: false, tv: false } });
+  assert(r.result.res.success === false && /All lanes failed/.test(r.result.res.message || ''), 'web-only lane failure surfaces: ' + JSON.stringify(r.result.res));
 
   r = await run('catalog.js', nf, 'titles', JSON.stringify(['111', '333']));
   assert(r.result.res.success && r.result.res.data['111'] === 'Movie X' && r.result.res.data['333'] === 'Third', 'titles: ' + JSON.stringify(r.result));

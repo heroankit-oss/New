@@ -283,6 +283,20 @@ object SorynSettingsUi {
             menuCard(ctx, IconView.Kind.BOLT, C.ICON, "Web domain", webDomainSub) { editWebDomain() },
             lp(ctx, top = 0)
         )
+        catList.addView(sectionLabel(ctx, "Playback lanes"))
+        fun laneCard(id: String, title: String, sub: String) {
+            val t = ToggleView(ctx).apply {
+                setChecked(SorynSettings.laneEnabled(id), false)
+                onChange = { on ->
+                    SorynSettings.setLaneEnabled(id, on)
+                    toast(ctx, if (on) "$title on" else "$title off")
+                }
+            }
+            catList.addView(toggleCard(ctx, title, sub, t), lp(ctx, top = 0))
+        }
+        laneCard("public", "Public lane (guest OTP)", "Shared OTP 111111 lane - same for everyone")
+        laneCard("tv", "TV lane (personal token)", if (SorynSettings.personalToken.isBlank()) "No personal token set" else "Personal token is set")
+        laneCard("web", "Web lane (web session)", if (SorynSettings.webCookie.isBlank()) "No cookies set - domain ${SorynSettings.webDomain}" else "Cookies set - domain ${SorynSettings.webDomain}")
         catList.addView(resetButton {
             catalogToggles.forEach { it.second.setChecked(true, false) }
             shortToggle.setChecked(true, false)
