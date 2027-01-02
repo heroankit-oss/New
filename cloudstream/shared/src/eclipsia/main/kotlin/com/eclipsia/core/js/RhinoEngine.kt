@@ -1,7 +1,6 @@
 package com.eclipsia.core.js
 
 import android.util.Base64
-import com.eclipsia.core.VariantHooks
 import com.eclipsia.core.net.CookieStore
 import com.eclipsia.core.net.HttpBudget
 import com.eclipsia.core.net.SafeHttp
@@ -88,25 +87,6 @@ object RhinoEngine {
         }
         compiled[source.name] = Compiled(source.code, script)
         return script
-    }
-
-    fun isSaturated(): Boolean = liveThreads.get() >= MAX_LIVE_THREADS
-
-    fun precompile(shims: List<JsSource>, scripts: List<JsSource>) {
-        if (unavailableReason != null) return
-        try {
-            sharedScope
-            val cx = SandboxContextFactory(Long.MAX_VALUE, AtomicBoolean(false)).enterContext()
-            try {
-                for (s in shims) runCatching { compile(cx, s, wrap = false) }
-                for (s in scripts) runCatching { compile(cx, s, wrap = true) }
-            } finally {
-                Context.exit()
-            }
-        } catch (e: LinkageError) {
-            unavailableReason = e.javaClass.simpleName + ": " + e.message
-        } catch (_: Throwable) {
-        }
     }
 
     suspend fun run(
@@ -271,7 +251,6 @@ object RhinoEngine {
 
             def("meta") { JSONObject().put("id", scraperId).toString() }
             def("settings") { settingsJson }
-            VariantHooks.extras.install { n, b -> def(n, b) }
 
             def("fetch") { a ->
                 val id = num(a, 0).toInt()

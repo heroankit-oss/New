@@ -1,7 +1,6 @@
 package com.eclipsia.core.net
 
 import android.util.Base64
-import com.eclipsia.core.VariantHooks
 import com.eclipsia.core.play.HeaderRules
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -11,9 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.HttpUrl
@@ -50,14 +47,10 @@ class HttpBudget(
 object SafeHttp {
     const val DEFAULT_UA = NetClient.DEFAULT_UA
 
-    private const val TMDB_HOST = "api.themoviedb.org"
     private const val MAX_BODY_BYTES = 4 * 1_048_576
     private const val MAX_HEADER_CHARS = 8 * 1024
     private const val MAX_REDIRECTS = 10
     private const val GLOBAL_IN_FLIGHT = 64
-    private const val TMDB_TTL_MS = 10 * 60_000L
-    private const val TMDB_CACHE_ENTRIES = 96
-    private const val TMDB_CACHE_MAX_CHARS = 768 * 1024
     private const val TRUNCATED = "\n...[truncated]"
     private val METHODS = setOf("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
     private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
@@ -66,57 +59,12 @@ object SafeHttp {
 
     private class Shared(val json: String, val status: Int)
 
-    private class Cached(val json: String, val expiresAtMs: Long)
-
     private val inflight = ConcurrentHashMap<String, Deferred<Shared>>()
     private val shareScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val tmdbCache = object : LinkedHashMap<String, Cached>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Cached>?): Boolean =
-            size > TMDB_CACHE_ENTRIES
-    }
+    private val client: OkHttpClient get() = NetClient.client()
 
-    private fun nowMs(): Long = System.nanoTime() / 1_000_000L
-
-    private fun tmdbCacheKey(u: HttpUrl): String {
-        val clean = VariantHooks.tmdb.stripKey(u)
-        val params = ArrayList<String>()
-        for (name in clean.queryParameterNames.sorted()) {
-            for (value in clean.queryParameterValues(name)) {
-                val v = value ?: ""
-                if (name == "language" && v.equals("en-US", ignoreCase = true)) continue
-                params.add("$name=$v")
-            }
-        }
-        return "tmdb|" + clean.encodedPath + "|" + params.sorted().joinToString("&")
-    }
-
-    suspend fun prefetchTmdb(mediaType: String, tmdbId: String, season: Int?) {
-        if (!VariantHooks.tmdb.enabled() || tmdbId.isEmpty() || !tmdbId.all { it.isDigit() }) return
-        if (mediaType != "movie" && mediaType != "tv") return
-        val base = "https://$TMDB_HOST/3/$mediaType/$tmdbId"
-        val urls = ArrayList<String>()
-        urls.add(base)
-        if (mediaType == "tv" && season != null) urls.add("$base/season/$season")
-        coroutineScope {
-            for (u in urls) {
-                launch {
-                    runCatching { execute(HttpBudget(), u, "GET", "{}", "", false, false, null) }
-                }
-            }
-        }
-    }
-
-    private val client: OkHttpClient get() = NetClient.client(followRedirects = false)
-
-    internal fun interface Transport {
-        suspend fun send(request: Request, cookies: CookieStore?): Raw
-    }
-
-    @Volatile
-    internal var transport: Transport? = null
-
-    private fun display(u: HttpUrl): String = if (VariantHooks.tmdb.isApi(u)) VariantHooks.tmdb.stripKey(u).toString() else u.toString()
+    private fun display(u: HttpUrl): String = u.toString()
 
     internal class Raw(
         val code: Int,
@@ -129,11 +77,6 @@ object SafeHttp {
         val location: String?,
         val base: HttpUrl,
     )
-
-    private suspend fun send(request: Request, cookies: CookieStore?): Raw {
-        transport?.let { return it.send(request, cookies) }
-        return sendOverNetwork(request, cookies)
-    }
 
     private suspend fun sendOverNetwork(request: Request, cookies: CookieStore?): Raw =
         client.newCall(request).readWith { resp ->
@@ -195,14 +138,7 @@ object SafeHttp {
             return executeRaw(budget, url, method, headersJson, bodyB64, hasBody, follow, cookies, null)
         }
 
-        val parsed = url.toHttpUrlOrNullSafe()
-        val isTmdb = parsed != null && VariantHooks.tmdb.isApi(parsed)
-        val key = if (isTmdb) tmdbCacheKey(parsed) else (if (follow) "f|" else "n|") + url + "|" + headersJson
-
-        if (isTmdb) {
-            val hit = synchronized(tmdbCache) { tmdbCache[key] }
-            if (hit != null && hit.expiresAtMs > nowMs()) return hit.json
-        }
+        val key = (if (follow) "f|" else "n|") + url + "|" + headersJson
 
         var created = false
         val deferred = inflight[key] ?: run {
@@ -231,9 +167,6 @@ object SafeHttp {
         }
 
         if (shared != null) {
-            if (isTmdb && shared.status in 200..299 && shared.json.length <= TMDB_CACHE_MAX_CHARS) {
-                synchronized(tmdbCache) { tmdbCache[key] = Cached(shared.json, nowMs() + TMDB_TTL_MS) }
-            }
             if (created || shared.status != 0) return shared.json
         }
         return executeRaw(budget, url, method, headersJson, bodyB64, hasBody, follow, cookies, null)
@@ -281,17 +214,15 @@ object SafeHttp {
                 if (!NetClient.policy().literalAllowed(current.host)) return failure(display(current), "blocked")
                 if (!budget.tryStartRequest()) return failure(display(current), "quota exceeded")
 
-                val hop = VariantHooks.tmdb.apply(current, headers)
-                    ?: return failure(display(current), "tmdb token missing")
-                var wire = hop.url
+                var wire = current
                 var upgraded = false
                 if (!wire.isHttps && !NetClient.cleartextAllowed(wire)) {
                     wire = upgrade(wire)
                     upgraded = true
                 }
                 val builder = Request.Builder().url(wire)
-                for ((k, v) in hop.headers) builder.header(k, v)
-                if (cookies != null && hop.headers.keys.none { it.equals("cookie", true) }) {
+                for ((k, v) in headers) builder.header(k, v)
+                if (cookies != null && headers.keys.none { it.equals("cookie", true) }) {
                     cookies.header(wire)?.let { builder.header("Cookie", it) }
                 }
                 val body = bodyBytes?.let {
@@ -302,7 +233,7 @@ object SafeHttp {
                 builder.method(m, body)
 
                 val raw = try {
-                    gate.withPermit { send(builder.build(), cookies) }
+                    gate.withPermit { sendOverNetwork(builder.build(), cookies) }
                 } catch (e: IOException) {
                     if (upgraded && e !is InterruptedIOException) return failure(display(current), "cleartext blocked")
                     throw e

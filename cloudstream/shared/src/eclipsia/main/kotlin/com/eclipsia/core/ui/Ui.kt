@@ -703,56 +703,6 @@ internal fun fingerprint(v: View, sb: StringBuilder = StringBuilder()): String {
     return sb.toString()
 }
 
-internal class SegmentedTabs(
-    ctx: Context, labels: List<String>, private val onSelect: (Int) -> Unit,
-) : android.widget.FrameLayout(ctx) {
-    private val pad = dp(ctx, 4)
-    private val pill = View(ctx).apply {
-        background = GradientDrawable().apply { setColor(C.PRIMARY); cornerRadius = dp(ctx, 22).toFloat() }
-    }
-    private val items = ArrayList<TextView>()
-    private var index = 0
-    private var laidOut = false
-
-    init {
-        background = GradientDrawable().apply {
-            setColor(C.WELL); cornerRadius = dp(ctx, 26).toFloat(); setStroke(dp(ctx, 1), C.HAIRLINE)
-        }
-        setPadding(pad, pad, pad, pad)
-        addView(pill, android.widget.FrameLayout.LayoutParams(0, dp(ctx, 40)))
-        val row = LinearLayout(ctx)
-        labels.forEachIndexed { i, label ->
-            val t = TextView(ctx).apply {
-                text = label; textSize = 14.5f; gravity = Gravity.CENTER
-                typeface = Fonts.bold
-                setOnClickListener { onSelect(i) }
-                focusRing(ctx, this, 22, 1f)
-            }
-            items += t
-            row.addView(t, LinearLayout.LayoutParams(0, dp(ctx, 40), 1f))
-        }
-        addView(row, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, dp(ctx, 40)))
-        addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ ->
-            val w = (r - l - pad * 2) / labels.size
-            if (w > 0 && pill.layoutParams.width != w) {
-                pill.layoutParams = (pill.layoutParams as android.widget.FrameLayout.LayoutParams).apply { width = w }
-                pill.translationX = (w * index).toFloat()
-            }
-            laidOut = w > 0
-        }
-        select(0, false)
-    }
-
-    fun select(i: Int, animate: Boolean = true) {
-        index = i
-        items.forEachIndexed { idx, t -> t.setTextColor(if (idx == i) C.ON_PRIMARY else C.TEXT_DIM) }
-        val target = (pill.layoutParams.width * i).toFloat()
-        if (animate && laidOut) pill.animate().translationX(target).setDuration(180)
-            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
-        else pill.translationX = target
-    }
-}
-
 internal enum class SheetStyle { PRIMARY, TONAL, DANGER }
 internal class SheetAction(val label: String, val style: SheetStyle, val onClick: () -> Unit)
 
