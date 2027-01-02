@@ -26,6 +26,14 @@ object SorynSettings {
         get() = prefs?.getString("personal_token", null)?.trim().orEmpty()
         set(v) { prefs?.edit()?.putString("personal_token", v.trim())?.commit() }
 
+    var webCookie: String
+        get() = prefs?.getString("web_cookie", null)?.trim().orEmpty()
+        set(v) { prefs?.edit()?.putString("web_cookie", v.trim())?.commit() }
+
+    var webDomain: String
+        get() = prefs?.getString("web_domain", null)?.trim()?.takeIf { it.isNotBlank() } ?: "net90.cc"
+        set(v) { prefs?.edit()?.putString("web_domain", v.trim())?.commit() }
+
     fun catalogEnabled(id: String): Boolean = prefs?.getBoolean("cat_$id", true) ?: true
 
     fun setCatalogEnabled(id: String, on: Boolean) {

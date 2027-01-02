@@ -211,6 +211,13 @@ class SorynProvider(private val variant: SorynVariant) : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
+        if (SorynWebSession.enabled()) {
+            val id = idOf(data)
+            val web = runCatching {
+                SorynWebSession.resolve(id, SorynTitles.get(variant.id, id).orEmpty())
+            }.getOrNull()
+            if (web != null) return emitWebSession(web, subtitleCallback, callback)
+        }
         val arr = SorynEngine.call(variant, "loadStreams", data)?.optJSONArray("data") ?: return false
         val streams = JsStream.parseList(arr.toString())
         var found = false
@@ -237,6 +244,34 @@ class SorynProvider(private val variant: SorynVariant) : MainAPI() {
                     this.referer = referer
                     this.quality = q
                     this.headers = others
+                }
+            )
+            found = true
+        }
+        return found
+    }
+
+    private fun emitWebSession(
+        web: SorynWebPlaylist,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit,
+    ): Boolean {
+        val seenSubs = HashSet<String>()
+        for (s in web.subs) {
+            if (!seenSubs.add(s.url)) continue
+            subtitleCallback(newSubtitleFile(s.label, s.url))
+        }
+        var found = false
+        for (s in web.streams) {
+            val type = when {
+                s.url.contains(".m3u8", true) -> ExtractorLinkType.M3U8
+                s.url.contains(".mpd", true) -> ExtractorLinkType.DASH
+                else -> ExtractorLinkType.VIDEO
+            }
+            callback(
+                newExtractorLink(variant.shortName, "${variant.shortName} ${s.label}".trim(), s.url, type) {
+                    this.referer = web.referer
+                    this.quality = s.quality
                 }
             )
             found = true
